@@ -201,6 +201,12 @@ For each thread: symbol on its color, number, name, stitch count and skeins. Up 
 - **PDF-9** All section pages use the same square size. Symbols stay readable when printed.
 - **PDF-10** Text and grid are vector, not a picture.
 
+### Last page: full chart for screens
+
+- **FUL-1** One page shows the whole pattern with every symbol, the grid, heavy lines and numbers every 10 stitches on all sides, and the center lines.
+- **FUL-2** It is vector, and the page grows with the pattern so symbols stay sharp and readable when zoomed in on a tablet or computer.
+- **FUL-3** It follows the chosen chart style, and says to print the section pages instead.
+
 Expected section splits:
 
 | Stitches | Limit | Result |

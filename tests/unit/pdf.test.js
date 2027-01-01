@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { convert } from '../../site/js/convert.js';
-import { PAGE, pageDrawers } from '../../site/js/layout.js';
+import { PAGE, pagesOf } from '../../site/js/layout.js';
 import { STYLE_LABELS } from '../../site/js/styles.js';
 import { textWidth, writePdf } from '../../site/js/surfaces.js';
 import { defaults, testPhoto } from './pictures.js';
@@ -17,9 +17,9 @@ const built = (settings = {}, photo = testPhoto()) => {
   const s = { ...defaults, ...settings };
   return { ...convert(photo, s), name: 'Photo', look: s.style === 'photo' ? '' : STYLE_LABELS[s.style] };
 };
-const drawPages = (pattern, make, options) => pageDrawers(pattern, options).map((draw) => draw(make()));
+const drawPages = (pattern, make, options) => pagesOf(pattern, options).map((page) => page.draw(make(page)));
 const open = async (pattern, options = {}) => {
-  const bytes = Buffer.concat(await writePdf(pageDrawers(pattern, options), jpeg));
+  const bytes = Buffer.concat(await writePdf(pagesOf(pattern, options), jpeg));
   const pdf = await getDocument({ data: new Uint8Array(bytes), verbosity: 0 }).promise;
   const pages = [];
   for (let i = 1; i <= pdf.numPages; i++) {
@@ -29,10 +29,10 @@ const open = async (pattern, options = {}) => {
   return pages;
 };
 
-test('the PDF opens, has one page per section plus two, and its text can be read', async () => {
+test('the PDF opens, has one page per section plus three, and its text can be read', async () => {
   const pattern = built({ style: 'hokusai' });
   const pages = await open(pattern, { price: 0.99 });
-  assert.equal(pages.length, 6);
+  assert.equal(pages.length, 7);
   const text = pages.map((p) => p.join('\n'));
   assert.match(text[0], /Photo cross stitch/);
   assert.match(text[0], /Finished size 5.29 x 7 in \(74 x 98 stitches\) on 14 count aida/);
@@ -48,19 +48,20 @@ test('the PDF opens, has one page per section plus two, and its text can be read
 });
 
 test('page counts from smallest to largest', async () => {
-  assert.equal((await open(built({ count: 22, colors: 40 }), { blackAndWhite: true })).length, 14);
-  assert.equal((await open(built({ count: 22, size: [16, 20] }, testPhoto(720, 900)))).length, 83);
+  assert.equal((await open(built({ count: 22, colors: 40 }), { blackAndWhite: true })).length, 15);
+  assert.equal((await open(built({ count: 22, size: [16, 20] }, testPhoto(720, 900)))).length, 84);
   const small = await open(built({ count: 6, size: [3, 3] }));
-  assert.equal(small.length, 3);
+  assert.equal(small.length, 4);
   assert.doesNotMatch(small[2].join(), /Gray/);
 });
 
 /** Records what is drawn, to check positions and colors. */
-const recorder = () => {
-  const calls = { rect: [], line: [], text: [] };
+const recorder = ({ width, height } = PAGE) => {
+  const calls = { width, height, symbols: 0, rect: [], line: [], text: [] };
   return {
     calls,
     image() {},
+    symbols: (symbol, n) => (calls.symbols += n),
     rect: (x, y, w, h, color) => calls.rect.push({ x, y, w, h, color }),
     line: (x1, y1, x2, y2, w, color) => calls.line.push({ x1, y1, x2, y2, w, color }),
     text: (text, x, y, size, o = {}) => {
@@ -79,9 +80,9 @@ test('nothing runs into the page margins', () => {
       pattern.look = Object.values(STYLE_LABELS).sort((a, b) => b.length - a.length)[0];
       for (const { calls } of drawPages(pattern, recorder, { price: 999.99 })) {
         for (const t of calls.text) {
-          assert.ok(t.left >= PAGE.margin - 0.5 && t.right <= PAGE.width - PAGE.margin + 0.5, `"${t.text}" ${t.left} to ${t.right}`);
+          assert.ok(t.left >= PAGE.margin - 0.5 && t.right <= calls.width - PAGE.margin + 0.5, `"${t.text}" ${t.left} to ${t.right}`);
         }
-        for (const r of calls.rect) assert.ok(r.x >= 35 && r.x + r.w <= 577 && r.y + r.h < 762);
+        for (const r of calls.rect) assert.ok(r.x >= 35 && r.x + r.w <= calls.width - 35 && r.y + r.h < calls.height - 30);
       }
     }
   }
@@ -91,7 +92,7 @@ test('gray overlap: 3 stitches from each neighbor, never in color, outlined in r
   for (const blackAndWhite of [false, true]) {
     const pattern = built();
     const colors = new Set(pattern.palette.map((t) => t.color));
-    const pages = drawPages(pattern, recorder, { blackAndWhite }).slice(2);
+    const pages = drawPages(pattern, recorder, { blackAndWhite }).slice(2, -1);
     const sizes = new Set();
     pages.forEach(({ calls }) => {
       const gray = calls.rect.filter((r) => r.color === '#dddddd' && r.y >= 143);
@@ -117,9 +118,29 @@ test('cover badges stay on the picture', () => {
   for (const [count, size] of [[6, [4, 4]], [14, [5, 7]], [22, [16, 20]], [20, [4, 6]]]) {
     let picture;
     const s = { ...recorder(), image: (_, x, y, w, h) => (picture = { x, y, w, h }) };
-    pageDrawers(built({ count, size }), {})[0](s);
+    pagesOf(built({ count, size }), {})[0].draw(s);
     for (const r of s.calls.rect) {
       assert.ok(r.x >= picture.x && r.y >= picture.y && r.x + r.w <= picture.x + picture.w + 0.01 && r.y + r.h <= picture.y + picture.h + 0.01);
     }
   }
+});
+
+test('the full chart holds every stitch, numbered to the last ten, on one page that suits the pattern', async () => {
+  for (const [count, size] of [[6, [4, 4]], [14, [5, 7]], [22, [16, 20]]]) {
+    const pattern = built({ count, size });
+    const page = pagesOf(pattern, {}).at(-1);
+    const { calls } = page.draw(recorder(page));
+    assert.equal(calls.symbols, pattern.grid.length);
+    const area = calls.rect.reduce((sum, r) => sum + r.w * r.h, 0);
+    assert.ok(Math.abs(area - pattern.grid.length * 144) < 1);
+    const last = String(Math.floor(pattern.height / 10) * 10);
+    assert.ok(calls.text.filter((t) => t.text === last).length >= 2);
+    assert.ok(page.width < 14400 && page.height < 14400, 'PDF page size limit');
+  }
+  const pattern = built({ count: 6 });
+  const pages = await open(pattern, { blackAndWhite: true });
+  const rows = pages.at(-1).join('').replace(/\s/g, '');
+  const top = pattern.palette[0];
+  assert.match(rows, /Fullchartforscreens/);
+  assert.ok(rows.split(top.symbol).length - 1 >= top.stitches);
 });

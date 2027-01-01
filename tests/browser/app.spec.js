@@ -103,8 +103,12 @@ test('estimate and built pages follow the price; other changes mark the pages ou
   await ready(page);
   await expect(page.locator('#estimate-main')).toHaveText('20 skeins');
   await page.click('#build');
-  await expect(page.locator('#pages .page')).toHaveCount(6);
-  const cover = () => page.locator('#pages canvas').first().evaluate((c) => c.toDataURL());
+  await expect(page.locator('#pages .page')).toHaveCount(7);
+  const cover = async () => {
+    const first = page.locator('#pages .page').first();
+    await first.scrollIntoViewIfNeeded(); // pages far from the screen are not kept
+    return first.locator('canvas').evaluate((c) => c.toDataURL());
+  };
   const before = await cover();
   await setPrice(page, '$0,99');
   await expect(page.locator('#estimate-main')).toHaveText('$19.80');
@@ -132,15 +136,15 @@ test('saves a readable PDF with no photo location in it or in storage', async ({
   await expect(grid(page)).toHaveText('70 x 93');
   await setPrice(page, '0.99');
   await page.click('#build');
-  await expect(page.locator('#pages .page')).toHaveCount(6);
+  await expect(page.locator('#pages .page')).toHaveCount(7);
   await page.selectOption('#chart-style', 'bw');
   const { name, bytes } = await savePdf(page);
   const colors = await page.locator('#fact-colors').textContent();
   expect(name).toBe(`cross-stitch-70x93-${colors}-colors.pdf`);
-  await expect(page.locator('#save-note')).toHaveText('Saved. Print at 100% or Fit to page on Letter paper.');
+  await expect(page.locator('#save-note')).toContainText('Saved. Print at 100% or Fit to page on Letter paper.');
 
   const pdf = await getDocument({ data: new Uint8Array(bytes), verbosity: 0 }).promise;
-  expect(pdf.numPages).toBe(6);
+  expect(pdf.numPages).toBe(7);
   const { items } = await (await pdf.getPage(3)).getTextContent();
   expect(items.map((i) => i.str).join(' ')).toContain('Gray squares are NOT part of this section');
   expect(bytes.includes(LOCATION) || bytes.includes('Exif')).toBe(false);
@@ -312,7 +316,7 @@ test('16 x 20 in on the finest fabric: pages are drawn only near the screen, and
   await setSlider(page, 'count', 7);
   await expect(grid(page)).toHaveText('330 x 440');
   await page.click('#build');
-  await expect(page.locator('#pages .page')).toHaveCount(83);
+  await expect(page.locator('#pages .page')).toHaveCount(84);
   await expect(page.locator('#pages canvas').first()).toBeVisible();
   expect(await page.locator('#pages canvas').count()).toBeLessThan(6);
   await page.locator('.page').last().scrollIntoViewIfNeeded();
@@ -320,6 +324,6 @@ test('16 x 20 in on the finest fabric: pages are drawn only near the screen, and
   await expect.poll(() => page.locator('#pages canvas').count()).toBeLessThan(6);
   const { bytes } = await savePdf(page);
   expect(bytes.length).toBeLessThan(12e6);
-  expect((await getDocument({ data: new Uint8Array(bytes), verbosity: 0 }).promise).numPages).toBe(83);
+  expect((await getDocument({ data: new Uint8Array(bytes), verbosity: 0 }).promise).numPages).toBe(84);
   expect(problems).toEqual([]);
 });

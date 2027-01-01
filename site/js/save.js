@@ -23,11 +23,11 @@ let held = null; // a finished file waiting for a second press, {id, file}
  * `id` is anything that changes when the file would. Returns 'saved', 'cancelled' if the person closed
  * the share sheet, or 'ready' if the browser wants one more press before it will share.
  */
-export const savePdf = async ({ id, name, drawers, art, onPage }) => {
+export const savePdf = async ({ id, name, pages, art, onPage }) => {
   const again = held?.id === id;
   const file = again
     ? held.file
-    : new File(await writePdf(drawers, jpegOf(art), onPage), name, { type: 'application/pdf' });
+    : new File(await writePdf(pages, jpegOf(art), onPage), name, { type: 'application/pdf' });
   held = null;
   // downloads are unreliable inside an installed iPhone or iPad app, so share there
   if (isAppleTouch() && isInstalled() && navigator.canShare?.({ files: [file] })) {

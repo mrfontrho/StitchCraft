@@ -3,7 +3,7 @@ import { createConverter } from './converter.js';
 import { AIDA, DEFAULT_SIZE, estimate, parsePrice, SIZES, TYPICAL_PRICE } from './estimate.js';
 import { dollars, finishedSize, inches, number, plural } from './format.js';
 import { setUpInstall, setUpOffline } from './install.js';
-import { pageDrawers } from './layout.js';
+import { pagesOf } from './layout.js';
 import { openPicture } from './picture.js';
 import { savePdf } from './save.js';
 import { setUpShare } from './share.js';
@@ -212,38 +212,38 @@ const showSummary = () => {
   const { skeins } = estimate(p);
   const pages = $('pages').childElementCount;
   $('summary').textContent =
-    `${finishedSize(p)} on ${p.count} count, ${plural(p.palette.length, 'color')}, ${plural(pages - 2, 'section')}, ${pages} printed pages. ` +
+    `${finishedSize(p)} on ${p.count} count, ${plural(p.palette.length, 'color')}, ${plural(pages - 3, 'section')}, ${pages - 1} pages to print plus one full chart for screens. ` +
     `${plural(skeins, 'skein')}${price ? `, about ${dollars(skeins * price)} before tax` : ''}.`;
 };
 
 // Pages are drawn as they come near the screen and dropped when they leave it. The largest pattern
 // has over 80, far more than a phone can hold.
-const pageDrawn = new Map(); // page element -> its drawing function
+const pageDrawn = new Map(); // page element -> its page from pagesOf
 const nearby = new IntersectionObserver(
   (entries) => {
     for (const { target, isIntersecting } of entries) {
-      const draw = pageDrawn.get(target);
+      const page = pageDrawn.get(target);
       if (!isIntersecting) target.firstElementChild.replaceChildren();
-      else if (draw && !target.querySelector('canvas')) target.firstElementChild.replaceChildren(draw(screenSurface()).canvas);
+      else if (page && !target.querySelector('canvas')) target.firstElementChild.replaceChildren(page.draw(screenSurface(page)).canvas);
     }
   },
   { rootMargin: '900px 0px' },
 );
 
 const showPages = () => {
-  const names = ['Cover page', 'Thread key page'];
   nearby.disconnect();
   pageDrawn.clear();
-  const pages = pageDrawers(built.pattern, pageOptions()).map((draw, i) => {
+  const pages = pagesOf(built.pattern, pageOptions()).map((content) => {
     const page = document.createElement('div');
     page.className = 'page';
     page.tabIndex = 0;
     page.setAttribute('role', 'group');
-    page.setAttribute('aria-label', names[i] ?? `Section ${i - 1} chart page`);
+    page.setAttribute('aria-label', content.label);
     const sheet = document.createElement('div');
     sheet.className = 'sheet';
+    sheet.style.aspectRatio = `${content.width} / ${content.height}`;
     page.append(sheet);
-    pageDrawn.set(page, draw);
+    pageDrawn.set(page, content);
     return page;
   });
   $('pages').replaceChildren(...pages);
@@ -258,9 +258,9 @@ const priceChanged = () => {
   if (!built) return;
   // only the cover shows the cost
   const cover = $('pages').firstElementChild;
-  const [draw] = pageDrawers(built.pattern, pageOptions());
-  pageDrawn.set(cover, draw);
-  if (cover.querySelector('canvas')) cover.firstElementChild.replaceChildren(draw(screenSurface()).canvas);
+  const [page] = pagesOf(built.pattern, pageOptions());
+  pageDrawn.set(cover, page);
+  if (cover.querySelector('canvas')) cover.firstElementChild.replaceChildren(page.draw(screenSurface(page)).canvas);
   showSummary();
 };
 
@@ -288,16 +288,16 @@ const save = async () => {
   $('save-note').textContent = 'Making the PDF';
   try {
     const p = built.pattern;
-    const drawers = pageDrawers(p, pageOptions());
+    const pages = pagesOf(p, pageOptions());
     const result = await savePdf({
       id: JSON.stringify([built.key, $('chart-style').value, price]),
       name: `cross-stitch-${p.width}x${p.height}-${p.palette.length}-colors.pdf`,
-      drawers,
+      pages,
       art,
-      onPage: (n) => ($('save-progress').textContent = `Page ${n} of ${drawers.length}`),
+      onPage: (n) => ($('save-progress').textContent = `Page ${n} of ${pages.length}`),
     });
     $('save-note').textContent = {
-      saved: 'Saved. Print at 100% or Fit to page on Letter paper.',
+      saved: 'Saved. Print at 100% or Fit to page on Letter paper. The last page is the full chart, for zooming in on a screen.',
       ready: 'Your PDF is ready. Press Save printable PDF once more to share it.',
       cancelled: '',
     }[result];

@@ -178,18 +178,85 @@ const drawSection = (pattern, s, { blackAndWhite }, { cols, rows, i, j, size }) 
   return s;
 };
 
+const FULL_CELL = 12;
+
+/** The full chart's page grows with the pattern, so symbols stay a readable size and zoom in sharply. */
+const fullChartSize = ({ width: W, height: H }) => {
+  const width = Math.max(PAGE.width, W * FULL_CELL + 2 * (PAGE.margin + 24));
+  const scale = Math.max(1, width / 1000); // headings grow too, so they can be read before zooming
+  const top = PAGE.margin + 62 * scale + 20;
+  return { width, height: top + H * FULL_CELL + PAGE.margin + 24, scale, top };
+};
+
+const drawFullChart = (pattern, s, { blackAndWhite }) => {
+  const { width: W, height: H, grid } = pattern;
+  const { width, scale, top } = fullChartSize(pattern);
+  const z = FULL_CELL;
+  const M = PAGE.margin;
+  const left = (width - W * z) / 2;
+  const right = left + W * z;
+  const bottom = top + H * z;
+  s.text('Full chart for screens', M, M + 20 * scale, 24 * scale, { bold: true });
+  s.text('Zoom in to read the symbols, and use the thread key on page 2.', M, M + 38 * scale, 10.5 * scale);
+  s.text('To stitch from paper, print the section pages instead of this one.', M, M + 53 * scale, 10.5 * scale);
+
+  const byThread = new Map(pattern.palette.map((t) => [t.thread, t]));
+  for (let y = 0; y < H; y++) {
+    // neighbors of one color are drawn together, which keeps a big chart quick to open and zoom
+    for (let x = 0, n; x < W; x += n) {
+      const thread = grid[y * W + x];
+      for (n = 1; x + n < W && grid[y * W + x + n] === thread; n++);
+      const t = byThread.get(thread);
+      if (!blackAndWhite) s.rect(left + x * z, top + y * z, n * z, z, t.color);
+      s.symbols(t.symbol, n, left + (x + 0.5) * z, top + (y + 0.75) * z, z * 0.7, z, blackAndWhite ? '#000000' : ink(t));
+    }
+  }
+  for (const heavy of [false, true]) {
+    const w = heavy ? 1.3 : 0.35;
+    const c = heavy ? '#222222' : '#888888';
+    for (let x = 0; x <= W; x++) {
+      if ((x % 10 === 0 || x === W) !== heavy) continue;
+      s.line(left + x * z, top, left + x * z, bottom, w, c);
+      if (x % 10 || !x) continue;
+      for (const y of [top - 6, bottom + 13]) s.text(x, left + x * z, y, 9, { align: 'center' });
+    }
+    for (let y = 0; y <= H; y++) {
+      if ((y % 10 === 0 || y === H) !== heavy) continue;
+      s.line(left, top + y * z, right, top + y * z, w, c);
+      if (y % 10 || !y) continue;
+      s.text(y, left - 5, top + y * z + 3, 9, { align: 'right' });
+      s.text(y, right + 5, top + y * z + 3, 9);
+    }
+  }
+  const cx = left + Math.round(W / 2) * z;
+  const cy = top + Math.round(H / 2) * z;
+  s.line(cx, top - 4, cx, bottom + 4, 1.8, BLUE);
+  s.line(left - 4, cy, right + 4, cy, 1.8, BLUE);
+  return s;
+};
+
 /**
- * All pages: cover, thread key, then one page per section. Each is a function that draws onto a
- * surface, so a big pattern never needs every page in memory at once.
+ * All pages: cover, thread key, one page per section, then the full chart. Each has a label, a size
+ * and a function that draws it, so a big pattern never needs every page in memory at once.
  */
-export const pageDrawers = (pattern, options) => {
+export const pagesOf = (pattern, options) => {
   const { cols, rows } = sectionsOf(pattern);
   // the same square size on every page, set by the largest section with its overlap
   const largest = (runs, n) => Math.max(...runs.map(([a, b]) => Math.min(n, b + OVERLAP) - Math.max(0, a - OVERLAP)));
   const size = Math.min(518 / largest(cols, pattern.width), 596 / largest(rows, pattern.height), 14);
+  const { width, height } = PAGE;
+  const full = fullChartSize(pattern);
   return [
-    (s) => drawCover(pattern, s, options),
-    (s) => drawKey(pattern, s, options),
-    ...rows.flatMap((_, j) => cols.map((_, i) => (s) => drawSection(pattern, s, options, { cols, rows, i, j, size }))),
+    { label: 'Cover page', width, height, draw: (s) => drawCover(pattern, s, options) },
+    { label: 'Thread key page', width, height, draw: (s) => drawKey(pattern, s, options) },
+    ...rows.flatMap((_, j) =>
+      cols.map((_, i) => ({
+        label: `Section ${j * cols.length + i + 1} chart page`,
+        width,
+        height,
+        draw: (s) => drawSection(pattern, s, options, { cols, rows, i, j, size }),
+      })),
+    ),
+    { label: 'Full chart page', width: full.width, height: full.height, draw: (s) => drawFullChart(pattern, s, options) },
   ];
 };

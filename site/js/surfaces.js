@@ -1,5 +1,4 @@
 // Two drawing surfaces with the same calls: canvas for the screen and a small PDF writer for print.
-import { PAGE } from './layout.js';
 
 /** Paints one stitch of each thread, stacked in a column. Returns its pixels, one number per pixel. */
 const stitchTiles = (palette, z) => {
@@ -60,15 +59,16 @@ export const drawStitches = ({ width: W, height: H, grid, palette }, canvas, z) 
   canvas.getContext('2d').putImageData(image, 0, 0);
 };
 
-/** One page on a canvas, at twice its printed point size. */
-export const screenSurface = () => {
+/** One page on a canvas, at twice its point size, or less for pages too big for a phone's canvas. */
+export const screenSurface = ({ width, height }) => {
   const canvas = document.createElement('canvas');
-  canvas.width = PAGE.width * 2;
-  canvas.height = PAGE.height * 2;
+  const k = Math.min(2, Math.sqrt(6e6 / (width * height)));
+  canvas.width = Math.floor(width * k);
+  canvas.height = Math.floor(height * k);
   const c = canvas.getContext('2d');
-  c.scale(2, 2);
+  c.scale(k, k);
   c.fillStyle = '#fff';
-  c.fillRect(0, 0, PAGE.width, PAGE.height);
+  c.fillRect(0, 0, width, height);
   return {
     canvas,
     rect(x, y, w, h, color) {
@@ -88,6 +88,13 @@ export const screenSurface = () => {
       c.fillStyle = color;
       c.textAlign = align;
       c.fillText(text, x, y);
+    },
+    symbols(symbol, n, x, y, size, pitch, color) {
+      if (size * k < 5) return; // too small to read on this canvas, and slow to draw
+      c.font = `700 ${size}px Helvetica, Arial, sans-serif`;
+      c.fillStyle = color;
+      c.textAlign = 'center';
+      for (let i = 0; i < n; i++) c.fillText(symbol, x + i * pitch, y);
     },
     image(source, x, y, w, h) {
       c.drawImage(source, x, y, w, h);
@@ -109,13 +116,14 @@ const WIDTHS = [
 export const textWidth = (text, size, bold) =>
   ([...String(text)].reduce((sum, ch) => sum + (WIDTHS[bold ? 1 : 0][ch.charCodeAt(0) - 32] ?? 556), 0) * size) / 1000;
 
+const escaped = (t) => t.replace(/[\\()]/g, '\\$&');
 const n2 = (v) => +v.toFixed(2);
 const pdfColor = (h) => [1, 3, 5].map((i) => n2(parseInt(h.slice(i, i + 2), 16) / 255)).join(' ');
 
 /** One page as PDF drawing commands. PDF measures up from the bottom, so y is flipped. */
-export const pdfSurface = () => {
+export const pdfSurface = ({ height }) => {
   const ops = [];
-  const up = (y) => n2(PAGE.height - y);
+  const up = (y) => n2(height - y);
   return {
     ops,
     rect(x, y, w, h, color) {
@@ -127,7 +135,13 @@ export const pdfSurface = () => {
     text(text, x, y, size, { bold, align, color = '#000000' } = {}) {
       const t = String(text).replace(/[^\x20-\x7e]/g, '?');
       if (align) x -= textWidth(t, size, bold) / (align === 'center' ? 2 : 1);
-      ops.push(`BT ${pdfColor(color)} rg /F${bold ? 2 : 1} ${n2(size)} Tf ${n2(x)} ${up(y)} Td (${t.replace(/[\\()]/g, '\\$&')}) Tj ET`);
+      ops.push(`BT ${pdfColor(color)} rg /F${bold ? 2 : 1} ${n2(size)} Tf ${n2(x)} ${up(y)} Td (${escaped(t)}) Tj ET`);
+    },
+    /** The same symbol n times in a row, centered on x, x + pitch and so on. */
+    symbols(symbol, n, x, y, size, pitch, color) {
+      const w = textWidth(symbol, size, true);
+      const gap = n > 1 ? [`${n2(pitch - w)} Tc `, ' 0 Tc'] : ['', ''];
+      ops.push(`BT ${pdfColor(color)} rg /F2 ${n2(size)} Tf ${gap[0]}${n2(x - w / 2)} ${up(y)} Td (${escaped(symbol).repeat(n)}) Tj${gap[1]} ET`);
     },
     image(_, x, y, w, h) {
       ops.push(`q ${n2(w)} 0 0 ${n2(h)} ${n2(x)} ${up(y + h)} cm /I Do Q`);
@@ -144,7 +158,7 @@ const squeeze = async (bytes) => {
  * Draws pages one at a time and joins them with one JPEG, {bytes, width, height}, into a PDF file.
  * Returns its byte chunks. Page drawing is compressed where the browser can, which makes files far smaller.
  */
-export const writePdf = async (drawers, jpeg, onPage) => {
+export const writePdf = async (pages, jpeg, onPage) => {
   const encoder = new TextEncoder();
   const parts = [];
   const offsets = [];
@@ -163,7 +177,7 @@ export const writePdf = async (drawers, jpeg, onPage) => {
 
   put('%PDF-1.4\n');
   object(1, '<</Type/Catalog/Pages 2 0 R>>');
-  object(2, `<</Type/Pages/Count ${drawers.length}/Kids[${drawers.map((_, i) => `${6 + i * 2} 0 R`).join(' ')}]>>`);
+  object(2, `<</Type/Pages/Count ${pages.length}/Kids[${pages.map((_, i) => `${6 + i * 2} 0 R`).join(' ')}]>>`);
   ['Helvetica', 'Helvetica-Bold'].forEach((font, i) =>
     object(3 + i, `<</Type/Font/Subtype/Type1/BaseFont/${font}/Encoding/WinAnsiEncoding>>`),
   );
@@ -174,15 +188,15 @@ export const writePdf = async (drawers, jpeg, onPage) => {
     '\nendstream',
   );
   const filter = globalThis.CompressionStream ? '/Filter/FlateDecode' : '';
-  for (const [i, draw] of drawers.entries()) {
+  for (const [i, page] of pages.entries()) {
     onPage?.(i + 1);
     // let the page show progress and stay responsive
     await new Promise((resolve) => setTimeout(resolve));
-    const plain = encoder.encode(draw(pdfSurface()).ops.join('\n'));
+    const plain = encoder.encode(page.draw(pdfSurface(page)).ops.join('\n'));
     const ops = filter ? await squeeze(plain) : plain;
     object(
       6 + i * 2,
-      `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${PAGE.width} ${PAGE.height}]/Resources<</Font<</F1 3 0 R/F2 4 0 R>>/XObject<</I 5 0 R>>>>/Contents ${7 + i * 2} 0 R>>`,
+      `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${n2(page.width)} ${n2(page.height)}]/Resources<</Font<</F1 3 0 R/F2 4 0 R>>/XObject<</I 5 0 R>>>>/Contents ${7 + i * 2} 0 R>>`,
     );
     object(7 + i * 2, `<</Length ${ops.length}${filter}>>\nstream\n`, ops, '\nendstream');
   }
