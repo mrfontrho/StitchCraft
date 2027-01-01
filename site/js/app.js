@@ -6,6 +6,7 @@ import { setUpInstall, setUpOffline } from './install.js';
 import { drawCover, drawPages } from './layout.js';
 import { openPicture } from './picture.js';
 import { savePdf } from './save.js';
+import { setUpShare } from './share.js';
 import { deletePicture, loadPicture, readText, savePicture, writeText } from './store.js';
 import { STYLE_LABELS } from './styles.js';
 import { drawStitches, pdfSurface, screenSurface } from './surfaces.js';
@@ -289,6 +290,7 @@ restoreSettings();
 labelSliders(readSettings());
 $('price').value = readText('price') ?? '';
 price = parsePrice($('price').value);
+setUpShare($);
 setUpInstall($('install'), $('install-hint'));
 setUpOffline($('update'), $('update-now'));
 

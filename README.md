@@ -4,6 +4,7 @@ Turn a photo into a printable cross stitch pattern. Choose the size, Aida count,
 
 - Free, with no account.
 - Your photo never leaves your device.
+- Share the app with a QR code or a text message.
 - Installs to a phone, tablet or computer and works offline after the first visit.
 
 Once published, it lives at `https://<owner>.github.io/<repo>/`.

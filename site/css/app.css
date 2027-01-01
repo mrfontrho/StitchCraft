@@ -48,10 +48,11 @@ p, li { max-width: 68ch; }
 .wordmark { display: block; height: clamp(38px, 4.6vw, 56px); width: auto; }
 h1 { margin-top: 10px; font-size: clamp(18px, 2vw, 22px); font-weight: 600; line-height: 1.2; }
 .needle { flex: 1 1 0; align-self: stretch; margin-left: -18px; background: url(../img/needle.svg) no-repeat left 4px / 470px auto; }
+.install { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .install p { font-size: 15px; }
 
 /* buttons look like sewn patches, edged with running stitch */
-button {
+button, .button {
   position: relative;
   min-height: 48px;
   padding: 6px 22px;
@@ -63,7 +64,7 @@ button {
   cursor: pointer;
   transition: background-color 0.15s;
 }
-button::after {
+button::after, .button::after {
   content: '';
   position: absolute;
   inset: 4px;
@@ -71,13 +72,17 @@ button::after {
   border-radius: 6px;
   pointer-events: none;
 }
-button:hover { background: var(--brick-deep); }
+button:hover, .button:hover { background: var(--brick-deep); }
 button:active { transform: translateY(1px); }
 button:disabled { opacity: 0.6; cursor: default; }
 button.dark { background: var(--ink); }
 button.dark:hover { background: #26385d; }
 button.quiet { background: var(--blue-deep); }
 button.quiet:hover { background: #183a6e; }
+.button { display: inline-grid; place-items: center; text-decoration: none; }
+button.plain { background: none; color: var(--ink); text-decoration: underline; }
+button.plain:hover { background: var(--cloth-shade); }
+button.plain::after { content: none; }
 .buttons { display: flex; flex-wrap: wrap; gap: 10px; }
 
 /* layout */
@@ -229,6 +234,28 @@ select { appearance: none; -webkit-appearance: none; padding-right: 36px; backgr
 .about ul { padding-left: 20px; }
 .about li { margin-bottom: 4px; }
 
+/* share window: a fabric card with a stitched frame around the code */
+.share {
+  --focus: var(--blue);
+  width: min(400px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: var(--cloth);
+  color: var(--ink);
+  text-align: center;
+  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.5);
+}
+.share::backdrop { background: rgba(13, 24, 46, 0.72); }
+.share-body { display: grid; gap: 12px; padding: 24px 22px 12px; }
+.share h2 { font-size: 24px; }
+.share canvas { display: block; width: min(240px, 100%); margin: 0 auto 10px; border: 2px dashed var(--brick); border-radius: var(--radius); }
+.share-link { font-weight: 700; overflow-wrap: anywhere; user-select: all; }
+.share .buttons > * { flex: 1 1 140px; padding-inline: 12px; }
+.share .note { margin: 0; }
+#share-note:empty { display: none; }
+
 .update {
   position: fixed;
   inset: auto 16px 16px;
@@ -254,6 +281,8 @@ select { appearance: none; -webkit-appearance: none; padding-right: 36px; backgr
   .masthead { padding-top: 12px; padding-bottom: 32px; background-size: auto 21px; }
   .wordmark { height: 32px; }
   .needle { display: none; }
+  .masthead-row { gap: 10px; }
+  .install button { padding-inline: 18px; }
   h1 { margin-top: 6px; }
   .tool { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; }
   .stage { top: 0; z-index: 2; height: 43vh; border-radius: 0; }

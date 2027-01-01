@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import jsQR from 'jsqr';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { choose, LOCATION, makePicture, openApp, ready, setSlider, withExif } from './helpers.js';
 
@@ -247,3 +248,34 @@ test('works by keyboard alone', async ({ page }) => {
   await page.keyboard.press('Tab');
   await expect(page.locator('#save')).toBeFocused();
 });
+
+for (const width of [360, 1280]) {
+  test(`share window at ${width} px: the QR code scans, and the link can be texted or copied`, async ({ page, context, baseURL }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.setViewportSize({ width, height: 740 });
+    const problems = await openApp(page, './?from=somewhere#part');
+    await page.click('#share');
+    const window = page.getByRole('dialog', { name: 'Share Gridcraft' });
+    await expect(window).toBeVisible();
+    const code = await page.locator('#share-code').evaluate((c) => {
+      const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+      return { data: [...data], size: c.width };
+    });
+    expect(jsQR(new Uint8ClampedArray(code.data), code.size, code.size)?.data).toBe(baseURL);
+
+    const sms = await page.getByRole('link', { name: 'Text the link' }).getAttribute('href');
+    expect(sms).toMatch(/^sms:\?&body=/);
+    expect(decodeURIComponent(sms)).toContain(baseURL);
+    await page.click('#share-copy');
+    await expect(page.locator('#share-note')).toHaveText('Link copied.');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(baseURL);
+
+    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+    expect(violations.map((v) => v.id)).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    await page.keyboard.press('Escape');
+    await expect(window).toBeHidden();
+    await expect(page.locator('#share')).toBeFocused();
+    expect(problems).toEqual([]);
+  });
+}

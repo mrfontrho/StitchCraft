@@ -25,6 +25,7 @@
     </div>
     <div class="needle"></div>
     <div class="install">
+      <button id="share" class="quiet" type="button" aria-haspopup="dialog">Share</button>
       <button id="install" class="quiet" type="button" hidden>Install app</button>
       <p id="install-hint" hidden>To install: tap Share, then Add to Home Screen.</p>
     </div>
@@ -132,6 +133,24 @@
     </ul>
   </div>
 </footer>
+
+<dialog id="share-window" class="share" aria-labelledby="share-title">
+  <div class="share-body">
+    <h2 id="share-title">Share Gridcraft</h2>
+    <div id="share-scan">
+      <canvas id="share-code" role="img" aria-label="QR code that opens this app"></canvas>
+      <p>Scan with a phone camera to open the app.</p>
+    </div>
+    <p id="share-link" class="share-link"></p>
+    <div class="buttons">
+      <a id="share-text" class="button">Text the link</a>
+      <button id="share-copy" class="dark" type="button">Copy link</button>
+    </div>
+    <p id="share-note" role="status"></p>
+    <p class="note">This shares the app only. Your photo and pattern stay on this device.</p>
+    <button id="share-close" class="plain" type="button">Close</button>
+  </div>
+</dialog>
 
 <div id="update" class="update" role="status" hidden>
   <span>Update ready</span>
