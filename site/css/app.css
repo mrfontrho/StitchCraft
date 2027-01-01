@@ -147,6 +147,8 @@ select, #price {
 }
 select { appearance: none; -webkit-appearance: none; padding-right: 36px; background: #fff url(../img/arrow.svg) no-repeat right 14px center; }
 #style { margin: 4px 0 12px; }
+#size { margin-top: 4px; }
+#size-help { margin: 4px 0 12px; }
 
 /* sliders: a length of floss with a button threaded on it */
 .slider { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; }
@@ -226,10 +228,11 @@ select { appearance: none; -webkit-appearance: none; padding-right: 36px; backgr
 .notice { padding: 10px 14px; border-radius: var(--radius); background: #ffe1d9; }
 .bar { margin-bottom: 14px; }
 .bar select { width: auto; max-width: 100%; }
-#save-note:empty { display: none; }
+#save-note:empty, #save-progress:empty { display: none; }
 .pattern .wrap { max-width: 892px; }
 .page { margin-block: 20px; overflow-x: auto; border: 1px solid #8d99ae; box-shadow: 0 3px 12px rgba(22, 35, 61, 0.16); }
-.page canvas { display: block; width: 100%; min-width: 700px; }
+.sheet { min-width: 700px; aspect-ratio: 612 / 792; background: #fff; }
+.sheet canvas { display: block; width: 100%; }
 
 .about { padding-block: 46px 64px; background: url(../img/border.svg) repeat-x center top 14px / auto 30px; font-size: 15px; }
 .about h2 { margin: 22px 0 8px; font-size: 20px; }

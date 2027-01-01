@@ -135,8 +135,16 @@ export const pdfSurface = () => {
   };
 };
 
-/** Joins pdfSurface pages and one JPEG, {bytes, width, height}, into a PDF file. Returns its byte chunks. */
-export const writePdf = (pages, jpeg) => {
+const squeeze = async (bytes) => {
+  const packed = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'));
+  return new Uint8Array(await new Response(packed).arrayBuffer());
+};
+
+/**
+ * Draws pages one at a time and joins them with one JPEG, {bytes, width, height}, into a PDF file.
+ * Returns its byte chunks. Page drawing is compressed where the browser can, which makes files far smaller.
+ */
+export const writePdf = async (drawers, jpeg, onPage) => {
   const encoder = new TextEncoder();
   const parts = [];
   const offsets = [];
@@ -155,7 +163,7 @@ export const writePdf = (pages, jpeg) => {
 
   put('%PDF-1.4\n');
   object(1, '<</Type/Catalog/Pages 2 0 R>>');
-  object(2, `<</Type/Pages/Count ${pages.length}/Kids[${pages.map((_, i) => `${6 + i * 2} 0 R`).join(' ')}]>>`);
+  object(2, `<</Type/Pages/Count ${drawers.length}/Kids[${drawers.map((_, i) => `${6 + i * 2} 0 R`).join(' ')}]>>`);
   ['Helvetica', 'Helvetica-Bold'].forEach((font, i) =>
     object(3 + i, `<</Type/Font/Subtype/Type1/BaseFont/${font}/Encoding/WinAnsiEncoding>>`),
   );
@@ -165,14 +173,19 @@ export const writePdf = (pages, jpeg) => {
     jpeg.bytes,
     '\nendstream',
   );
-  pages.forEach((page, i) => {
-    const ops = page.ops.join('\n');
+  const filter = globalThis.CompressionStream ? '/Filter/FlateDecode' : '';
+  for (const [i, draw] of drawers.entries()) {
+    onPage?.(i + 1);
+    // let the page show progress and stay responsive
+    await new Promise((resolve) => setTimeout(resolve));
+    const plain = encoder.encode(draw(pdfSurface()).ops.join('\n'));
+    const ops = filter ? await squeeze(plain) : plain;
     object(
       6 + i * 2,
       `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${PAGE.width} ${PAGE.height}]/Resources<</Font<</F1 3 0 R/F2 4 0 R>>/XObject<</I 5 0 R>>>>/Contents ${7 + i * 2} 0 R>>`,
     );
-    object(7 + i * 2, `<</Length ${ops.length}>>\nstream\n${ops}\nendstream`);
-  });
+    object(7 + i * 2, `<</Length ${ops.length}${filter}>>\nstream\n`, ops, '\nendstream');
+  }
   const xref = length;
   const entries = offsets.slice(1).map((o) => `${String(o).padStart(10, '0')} 00000 n \n`);
   put(`xref\n0 ${offsets.length}\n0000000000 65535 f \n${entries.join('')}`);

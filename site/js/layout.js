@@ -49,10 +49,15 @@ export const drawCover = (pattern, surface, { image, price = 0 }) => {
   const { cols, rows } = sectionsOf(pattern);
   cols.forEach(([a], i) => i && s.line(ix + a * k, iy, ix + a * k, iy + ih, 2, RED));
   rows.forEach(([a], i) => i && s.line(ix, iy + a * k, ix + iw, iy + a * k, 2, RED));
+  // number badges shrink on big patterns and never hang off the picture
+  const badge = Math.max(11, Math.min(22, cols[0][1] * k * 0.3, rows[0][1] * k * 0.3));
+  const inset = badge * 0.23;
   rows.forEach(([a], j) =>
     cols.forEach(([b], i) => {
-      s.rect(ix + b * k + 5, iy + a * k + 5, 22, 22, RED);
-      s.text(j * cols.length + i + 1, ix + b * k + 16, iy + a * k + 21, 13, { bold: true, align: 'center', color: '#ffffff' });
+      const x = Math.min(ix + b * k + inset, ix + iw - badge);
+      const y = Math.min(iy + a * k + inset, iy + ih - badge);
+      s.rect(x, y, badge, badge, RED);
+      s.text(j * cols.length + i + 1, x + badge / 2, y + badge * 0.71, badge * 0.59, { bold: true, align: 'center', color: '#ffffff' });
     }),
   );
   footer(s, 'Red numbers show which section page covers each area');
@@ -114,14 +119,16 @@ const drawSection = (pattern, s, { blackAndWhite }, { cols, rows, i, j, size }) 
   }
 
   // small map of all sections
-  const mw = Math.min(16, 56 / across);
+  const mw = Math.min(16, 80 / across);
+  const mh = Math.min(16, 88 / rows.length);
+  const digits = Math.min(8, (mw - 1.5) * 0.75, (mh - 1.5) * 0.85);
   rows.forEach((_, q) =>
     cols.forEach((_, p) => {
       const here = q === j && p === i;
       const mx = PAGE.width - M - (across - p) * mw;
-      const my = 38 + q * 16;
-      s.rect(mx, my, mw - 1.5, 14.5, here ? RED : '#d0d0d0');
-      s.text(q * across + p + 1, mx + (mw - 1.5) / 2, my + 10.5, 8, { bold: true, align: 'center', color: here ? '#ffffff' : '#444444' });
+      const my = 38 + q * mh;
+      s.rect(mx, my, mw - 1.5, mh - 1.5, here ? RED : '#d0d0d0');
+      s.text(q * across + p + 1, mx + (mw - 1.5) / 2, my + (mh - 1.5) / 2 + digits * 0.36, digits, { bold: true, align: 'center', color: here ? '#ffffff' : '#444444' });
     }),
   );
 
@@ -171,15 +178,18 @@ const drawSection = (pattern, s, { blackAndWhite }, { cols, rows, i, j, size }) 
   return s;
 };
 
-/** All pages: cover, thread key, then one page per section. */
-export const drawPages = (pattern, makeSurface, options) => {
+/**
+ * All pages: cover, thread key, then one page per section. Each is a function that draws onto a
+ * surface, so a big pattern never needs every page in memory at once.
+ */
+export const pageDrawers = (pattern, options) => {
   const { cols, rows } = sectionsOf(pattern);
   // the same square size on every page, set by the largest section with its overlap
   const largest = (runs, n) => Math.max(...runs.map(([a, b]) => Math.min(n, b + OVERLAP) - Math.max(0, a - OVERLAP)));
   const size = Math.min(518 / largest(cols, pattern.width), 596 / largest(rows, pattern.height), 14);
   return [
-    drawCover(pattern, makeSurface(), options),
-    drawKey(pattern, makeSurface(), options),
-    ...rows.flatMap((_, j) => cols.map((_, i) => drawSection(pattern, makeSurface(), options, { cols, rows, i, j, size }))),
+    (s) => drawCover(pattern, s, options),
+    (s) => drawKey(pattern, s, options),
+    ...rows.flatMap((_, j) => cols.map((_, i) => (s) => drawSection(pattern, s, options, { cols, rows, i, j, size }))),
   ];
 };

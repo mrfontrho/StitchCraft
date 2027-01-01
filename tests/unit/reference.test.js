@@ -16,7 +16,7 @@ const shapes = { full: 'full', square: 'sq', tall: 'tower' };
 const compare = (photo, settings) => {
   const s = { ...defaults, ...settings };
   const old = reference.run(
-    photo, { crop: shapes[s.shape], zoom: s.zoom, px: s.panX, py: s.panY }, s.size, s.colors, s.smoothing, s.style, s.count,
+    photo, { crop: shapes[s.shape], zoom: s.zoom, px: s.panX, py: s.panY }, s.size[1], s.colors, s.smoothing, s.style, s.count,
   );
   const now = convert(photo, s);
   assert.deepEqual([now.width, now.height, now.lone], [old.W, old.H, old.single]);
@@ -42,7 +42,7 @@ test('patterns match the reference, stitch for stitch', () => {
   compare(testPhoto(40, 25), { zoom: 4, panX: 100, panY: 100 });
   for (const style of ['picasso', 'warhol', 'vangogh', 'monet', 'mondrian', 'hokusai']) {
     compare(portrait, { style });
-    compare(landscape, { style, count: 6, size: 3, colors: 6, shape: 'tall' });
+    compare(landscape, { style, count: 6, size: [3, 3], colors: 6, shape: 'tall' });
   }
 });
 

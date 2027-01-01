@@ -75,7 +75,7 @@ The layout must work from 360 px wide upward with no sideways page scrolling.
 | Left to right | Slider | 0 to 100 | 50 |
 | Top to bottom | Slider | 0 to 100 | 50 |
 | Style | Menu | Seven options (section 7) | Photo |
-| Longest side | Slider | 3 to 7 in, step 0.25 | 7 |
+| Frame size | Menu | 4x4, 4x6, 5x7, 6x6, 8x8, 8x10, 9x12, 11x14, 12x12, 12x16, 16x16, 16x20 in | 5x7 |
 | Aida count | Slider | 6, 8, 11, 14, 16, 18, 20, 22 | 14 |
 | Thread colors | Slider | 4 to 40 | 20 |
 | Smoothing | Slider | Off, Light, Medium, Strong | Light |
@@ -84,7 +84,7 @@ The layout must work from 360 px wide upward with no sideways page scrolling.
 - **CTL-1** Zoom and the two position sliders sit in a collapsible "Zoom and position" area.
 - **CTL-2** Every slider shows its current value in plain words, such as "14 count" or "Light".
 - **CTL-3** The price field accepts a dollar sign and a comma or a point as the decimal mark. Anything invalid counts as no price.
-- **CTL-4** The finished pattern must never be longer than the chosen size on either side.
+- **CTL-4** The finished pattern must never be longer than the chosen size on either side. It turns to suit the picture.
 
 ### 5.3 Live preview
 
@@ -113,7 +113,7 @@ The layout must work from 360 px wide upward with no sideways page scrolling.
 
 Port these from `convert` in the reference and keep the constants.
 
-1. **Grid.** `L = floor(inches * count)`. The longer side is `L`. The shorter side is `round(L * aspect)`, with a minimum of 8.
+1. **Grid.** `L = floor(inches * count)`, where `inches` is the longest side that lets the picture fit inside the frame size. The longer side is `L`. The shorter side is `round(L * aspect)`, with a minimum of 8.
 2. **Sampling.** Each stitch is the average color of the photo area it covers.
 3. **Style.** If a style other than Photo is chosen, it redraws the averaged cells (section 7).
 4. **Color space.** Convert to CIELAB (D65). For the Photo style only, multiply a* by 1.45 and b* by 1.2, which offsets the dullness of averaged colors.
@@ -286,7 +286,7 @@ Keep conversion, estimate and layout code free of page access, so tests can run 
 
 ### Automated tests
 
-1. Grid sizes for a 3:4 portrait picture at 7 in:
+1. Grid sizes for a 3:4 portrait picture in a 7 x 7 in space:
 
 | Aida count | Stitches |
 |---|---|

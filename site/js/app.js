@@ -1,19 +1,19 @@
 // Controls, state and page wiring.
 import { createConverter } from './converter.js';
-import { AIDA, estimate, parsePrice, TYPICAL_PRICE } from './estimate.js';
+import { AIDA, DEFAULT_SIZE, estimate, parsePrice, SIZES, TYPICAL_PRICE } from './estimate.js';
 import { dollars, finishedSize, inches, number, plural } from './format.js';
 import { setUpInstall, setUpOffline } from './install.js';
-import { drawCover, drawPages } from './layout.js';
+import { pageDrawers } from './layout.js';
 import { openPicture } from './picture.js';
 import { savePdf } from './save.js';
 import { setUpShare } from './share.js';
 import { deletePicture, loadPicture, readText, savePicture, writeText } from './store.js';
 import { STYLE_LABELS } from './styles.js';
-import { drawStitches, pdfSurface, screenSurface } from './surfaces.js';
+import { drawStitches, screenSurface } from './surfaces.js';
 import { setUpWindow } from './window.js';
 
 const $ = (id) => document.getElementById(id);
-const SLIDERS = ['zoom', 'panX', 'panY', 'size', 'count', 'colors', 'smoothing'];
+const SLIDERS = ['zoom', 'panX', 'panY', 'count', 'colors', 'smoothing'];
 const PHOTO_NOTE = 'Your photo stays on this device.';
 const CANNOT_OPEN =
   "This browser can't open that file. Choose a JPEG or PNG, or take a screenshot of the photo and choose that.";
@@ -22,10 +22,13 @@ const CANNOT_OPEN =
 
 const shapes = [...document.querySelectorAll('[name=shape]')];
 $('style').replaceChildren(...Object.entries(STYLE_LABELS).map(([value, label]) => new Option(label, value)));
+$('size').replaceChildren(...SIZES.map(([a, b]) => new Option(`${a} x ${b} in`, `${a}x${b}`)));
+$('size').value = DEFAULT_SIZE;
 
 const readSettings = () => ({
   shape: shapes.find((r) => r.checked).value,
   style: $('style').value,
+  size: $('size').value.split('x').map(Number),
   ...Object.fromEntries(SLIDERS.map((id) => [id, +$(id).value])),
   count: AIDA[$('count').value],
 });
@@ -44,6 +47,8 @@ const restoreSettings = () => {
   }
   const shape = shapes.find((r) => r.value === saved.shape);
   if (shape) shape.checked = true;
+  const size = String(saved.size).replace(',', 'x');
+  if (SIZES.some((s) => s.join('x') === size)) $('size').value = size;
   if (Object.hasOwn(STYLE_LABELS, saved.style)) $('style').value = saved.style;
 };
 
@@ -52,7 +57,6 @@ const IN_WORDS = {
   zoom: (s) => (s.zoom === 1 ? 'None' : `${s.zoom.toFixed(2)}x`),
   panX: (s) => along(s.panX, 'Far left', 'Far right', 'across'),
   panY: (s) => along(s.panY, 'Top', 'Bottom', 'down'),
-  size: (s) => `${s.size} in`,
   count: (s) => `${s.count} count`,
   colors: (s) => `Up to ${s.colors}`,
   smoothing: (s) => ['Off', 'Light', 'Medium', 'Strong'][s.smoothing],
@@ -212,19 +216,38 @@ const showSummary = () => {
     `${plural(skeins, 'skein')}${price ? `, about ${dollars(skeins * price)} before tax` : ''}.`;
 };
 
+// Pages are drawn as they come near the screen and dropped when they leave it. The largest pattern
+// has over 80, far more than a phone can hold.
+const pageDrawn = new Map(); // page element -> its drawing function
+const nearby = new IntersectionObserver(
+  (entries) => {
+    for (const { target, isIntersecting } of entries) {
+      const draw = pageDrawn.get(target);
+      if (!isIntersecting) target.firstElementChild.replaceChildren();
+      else if (draw && !target.querySelector('canvas')) target.firstElementChild.replaceChildren(draw(screenSurface()).canvas);
+    }
+  },
+  { rootMargin: '900px 0px' },
+);
+
 const showPages = () => {
   const names = ['Cover page', 'Thread key page'];
-  $('pages').replaceChildren(
-    ...drawPages(built.pattern, screenSurface, pageOptions()).map(({ canvas }, i) => {
-      const page = document.createElement('div');
-      page.className = 'page';
-      page.tabIndex = 0;
-      page.setAttribute('role', 'group');
-      page.setAttribute('aria-label', names[i] ?? `Section ${i - 1} chart page`);
-      page.append(canvas);
-      return page;
-    }),
-  );
+  nearby.disconnect();
+  pageDrawn.clear();
+  const pages = pageDrawers(built.pattern, pageOptions()).map((draw, i) => {
+    const page = document.createElement('div');
+    page.className = 'page';
+    page.tabIndex = 0;
+    page.setAttribute('role', 'group');
+    page.setAttribute('aria-label', names[i] ?? `Section ${i - 1} chart page`);
+    const sheet = document.createElement('div');
+    sheet.className = 'sheet';
+    page.append(sheet);
+    pageDrawn.set(page, draw);
+    return page;
+  });
+  $('pages').replaceChildren(...pages);
+  for (const page of pages) nearby.observe(page);
   showSummary();
 };
 
@@ -233,8 +256,11 @@ const priceChanged = () => {
   writeText('price', $('price').value);
   showEstimate();
   if (!built) return;
-  const cover = drawCover(built.pattern, screenSurface(), pageOptions());
-  $('pages').firstElementChild.replaceChildren(cover.canvas);
+  // only the cover shows the cost
+  const cover = $('pages').firstElementChild;
+  const [draw] = pageDrawers(built.pattern, pageOptions());
+  pageDrawn.set(cover, draw);
+  if (cover.querySelector('canvas')) cover.firstElementChild.replaceChildren(draw(screenSurface()).canvas);
   showSummary();
 };
 
@@ -244,7 +270,9 @@ const build = async () => {
   const { pattern, settings, key } = current;
   const look = settings.style === 'photo' ? '' : STYLE_LABELS[settings.style];
   built = { key, pattern: { ...pattern, look, name: current.isSample ? 'Sample' : 'Photo' } };
-  drawStitches(built.pattern, art, 12);
+  // phones refuse very large canvases, so big patterns get smaller stitches here
+  const { width, height } = pattern;
+  drawStitches(built.pattern, art, Math.min(12, Math.floor(Math.sqrt(6e6 / (width * height)))));
   $('stale').hidden = key === keyOf(readSettings());
   $('save-note').textContent = '';
   $('pattern').hidden = false;
@@ -260,12 +288,23 @@ const save = async () => {
   $('save-note').textContent = 'Making the PDF';
   try {
     const p = built.pattern;
-    const pages = drawPages(p, pdfSurface, pageOptions());
-    const saved = await savePdf(pages, art, `cross-stitch-${p.width}x${p.height}-${p.palette.length}-colors.pdf`);
-    $('save-note').textContent = saved ? 'Saved. Print at 100% or Fit to page on Letter paper.' : '';
+    const drawers = pageDrawers(p, pageOptions());
+    const result = await savePdf({
+      id: JSON.stringify([built.key, $('chart-style').value, price]),
+      name: `cross-stitch-${p.width}x${p.height}-${p.palette.length}-colors.pdf`,
+      drawers,
+      art,
+      onPage: (n) => ($('save-progress').textContent = `Page ${n} of ${drawers.length}`),
+    });
+    $('save-note').textContent = {
+      saved: 'Saved. Print at 100% or Fit to page on Letter paper.',
+      ready: 'Your PDF is ready. Press Save printable PDF once more to share it.',
+      cancelled: '',
+    }[result];
   } catch {
     $('save-note').textContent = 'The PDF was not saved. Press the button to try again.';
   }
+  $('save-progress').textContent = '';
   $('save').disabled = false;
 };
 
@@ -273,7 +312,7 @@ const save = async () => {
 
 $('controls').onsubmit = (e) => e.preventDefault();
 for (const id of SLIDERS) $(id).addEventListener('input', settingsChanged);
-for (const control of [$('style'), ...shapes]) control.addEventListener('change', settingsChanged);
+for (const control of [$('style'), $('size'), ...shapes]) control.addEventListener('change', settingsChanged);
 $('price').addEventListener('input', priceChanged);
 $('choose').onclick = () => $('file').click();
 $('file').onchange = ({ target }) => {

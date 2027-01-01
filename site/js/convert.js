@@ -22,8 +22,9 @@ export const cropFrame = (photo, { shape, zoom, panX, panY }) => {
   return [((1 - fw) * panX) / 100, ((1 - fh) * panY) / 100, fw, fh];
 };
 
-/** Stitches wide and tall. The longer side never passes the chosen size. */
-export const gridSize = (w, h, inches, count) => {
+/** Stitches wide and tall: the biggest grid that fits a [short, long] size in inches, turned to suit the picture. */
+export const gridSize = (w, h, [shortInches, longInches], count) => {
+  const inches = Math.min(longInches, (shortInches * Math.max(w, h)) / Math.min(w, h));
   const long = Math.floor(inches * count + 1e-6);
   return w >= h
     ? [long, Math.max(MIN_SIDE, Math.round((long * h) / w))]
@@ -171,7 +172,7 @@ const smoothGrid = (grid, W, H, level) => {
 
 /**
  * @param photo {width, height, data} with RGBA bytes
- * @param settings {shape, zoom, panX, panY, style, size (inches), count (stitches per inch), colors, smoothing (0-3)}
+ * @param settings {shape, zoom, panX, panY, style, size ([short, long] in inches), count (stitches per inch), colors, smoothing (0-3)}
  * @returns {width, height, count, grid, palette, lone}; grid holds indexes into THREADS, row by row
  */
 export const convert = (photo, settings) => {

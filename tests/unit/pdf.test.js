@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { convert } from '../../site/js/convert.js';
-import { drawPages, PAGE } from '../../site/js/layout.js';
+import { PAGE, pageDrawers } from '../../site/js/layout.js';
 import { STYLE_LABELS } from '../../site/js/styles.js';
-import { pdfSurface, textWidth, writePdf } from '../../site/js/surfaces.js';
+import { textWidth, writePdf } from '../../site/js/surfaces.js';
 import { defaults, testPhoto } from './pictures.js';
 
 // one gray dot, standing in for the stitched cover picture
@@ -17,8 +17,9 @@ const built = (settings = {}, photo = testPhoto()) => {
   const s = { ...defaults, ...settings };
   return { ...convert(photo, s), name: 'Photo', look: s.style === 'photo' ? '' : STYLE_LABELS[s.style] };
 };
+const drawPages = (pattern, make, options) => pageDrawers(pattern, options).map((draw) => draw(make()));
 const open = async (pattern, options = {}) => {
-  const bytes = Buffer.concat(writePdf(drawPages(pattern, pdfSurface, options), jpeg));
+  const bytes = Buffer.concat(await writePdf(pageDrawers(pattern, options), jpeg));
   const pdf = await getDocument({ data: new Uint8Array(bytes), verbosity: 0 }).promise;
   const pages = [];
   for (let i = 1; i <= pdf.numPages; i++) {
@@ -46,9 +47,10 @@ test('the PDF opens, has one page per section plus two, and its text can be read
   assert.match(text[4], /Gray on the right: section 4, above: section 1/);
 });
 
-test('largest pattern has 14 pages, smallest has 3', async () => {
+test('page counts from smallest to largest', async () => {
   assert.equal((await open(built({ count: 22, colors: 40 }), { blackAndWhite: true })).length, 14);
-  const small = await open(built({ count: 6, size: 3 }));
+  assert.equal((await open(built({ count: 22, size: [16, 20] }, testPhoto(720, 900)))).length, 83);
+  const small = await open(built({ count: 6, size: [3, 3] }));
   assert.equal(small.length, 3);
   assert.doesNotMatch(small[2].join(), /Gray/);
 });
@@ -72,8 +74,8 @@ const recorder = () => {
 test('nothing runs into the page margins', () => {
   const photos = [testPhoto(), testPhoto(900, 620), testPhoto(900, 900)];
   for (const photo of photos) {
-    for (const count of [6, 11, 14, 22]) {
-      const pattern = built({ count, colors: 40, style: 'picasso' }, photo);
+    for (const [count, size] of [[6, [7, 7]], [11, [7, 7]], [14, [7, 7]], [22, [7, 7]], [14, [16, 20]], [22, [16, 20]]]) {
+      const pattern = built({ count, size, colors: 40, style: 'picasso' }, photo);
       pattern.look = Object.values(STYLE_LABELS).sort((a, b) => b.length - a.length)[0];
       for (const { calls } of drawPages(pattern, recorder, { price: 999.99 })) {
         for (const t of calls.text) {
@@ -108,5 +110,16 @@ test('gray overlap: 3 stitches from each neighbor, never in color, outlined in r
     assert.equal(sizes.size, 1);
     // section 1 is 40 x 50 with neighbors right and below
     assert.equal(pages[0].calls.rect.filter((r) => r.color === '#dddddd' && r.y >= 143).length, 43 * 53 - 40 * 50);
+  }
+});
+
+test('cover badges stay on the picture', () => {
+  for (const [count, size] of [[6, [4, 4]], [14, [5, 7]], [22, [16, 20]], [20, [4, 6]]]) {
+    let picture;
+    const s = { ...recorder(), image: (_, x, y, w, h) => (picture = { x, y, w, h }) };
+    pageDrawers(built({ count, size }), {})[0](s);
+    for (const r of s.calls.rect) {
+      assert.ok(r.x >= picture.x && r.y >= picture.y && r.x + r.w <= picture.x + picture.w + 0.01 && r.y + r.h <= picture.y + picture.h + 0.01);
+    }
   }
 });

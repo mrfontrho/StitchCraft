@@ -31,7 +31,7 @@ test('after one visit everything works with the server gone', async ({ page }) =
   await page.reload();
   await expect(page.locator('#fact-grid')).toHaveText('98 x 49');
   await page.click('#use-sample');
-  await expect(page.locator('#fact-grid')).toHaveText('74 x 98');
+  await expect(page.locator('#fact-grid')).toHaveText('70 x 93');
   expect(problems).toEqual([]);
 });
 
@@ -100,14 +100,17 @@ test.describe('iPhone', () => {
     await page.click('#build');
     await page.click('#save');
     await expect(page.locator('#save-note')).toContainText('Saved.');
-    expect(await page.evaluate(() => shared)).toEqual(['cross-stitch-74x98-20-colors.pdf']);
+    expect(await page.evaluate(() => shared)).toEqual(['cross-stitch-70x93-20-colors.pdf']);
 
     await page.evaluate(() => { window.shareFails = 'AbortError'; });
     await page.click('#save');
     await expect(page.locator('#save-note')).toHaveText('');
     await expect(page.locator('#save')).toBeEnabled();
 
+    // too slow for the browser's liking: the finished file waits for another press
     await page.evaluate(() => { window.shareFails = 'NotAllowedError'; });
+    await page.click('#save');
+    await expect(page.locator('#save-note')).toContainText('once more to share');
     await Promise.all([page.waitForEvent('download'), page.click('#save')]);
   });
 });

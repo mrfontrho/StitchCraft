@@ -13,7 +13,7 @@ const savePdf = async (page) => {
 
 test('opens with the sample, which uses at least 20 colors', async ({ page }) => {
   const problems = await openApp(page);
-  await expect(grid(page)).toHaveText('74 x 98');
+  await expect(grid(page)).toHaveText('70 x 93');
   await expect(page.locator('#use-sample')).toBeHidden();
   await setSlider(page, 'colors', 40);
   await expect.poll(async () => +(await page.locator('#fact-colors').textContent())).toBeGreaterThan(20);
@@ -44,12 +44,12 @@ test('opens landscape, rotated and transparent pictures, and explains broken one
 
   // see-through becomes white
   await choose(page, await makePicture(page, 300, 300, 'image/png'), 'clear.png', 'image/png');
-  await expect(grid(page)).toHaveText('98 x 98');
+  await expect(grid(page)).toHaveText('70 x 70');
   await expect(page.locator('#fact-colors')).toHaveText('1');
   await expect(page.locator('#threads i')).toHaveCSS('background-color', 'rgb(252, 251, 248)');
 
   await page.click('#use-sample');
-  await expect(grid(page)).toHaveText('74 x 98');
+  await expect(grid(page)).toHaveText('70 x 93');
   expect(problems).toEqual([]);
 });
 
@@ -65,7 +65,7 @@ test('every control updates the preview and its own label', async ({ page }) => 
   await changes(() => setSlider(page, 'zoom', 2));
   await changes(() => setSlider(page, 'panX', 0));
   await changes(() => setSlider(page, 'panY', 100));
-  await changes(() => setSlider(page, 'size', 5.25));
+  await changes(() => page.selectOption('#size', '4x6'));
   await changes(() => setSlider(page, 'count', 7));
   await changes(() => setSlider(page, 'colors', 6));
   await changes(() => setSlider(page, 'smoothing', 3));
@@ -75,18 +75,19 @@ test('every control updates the preview and its own label', async ({ page }) => 
     await changes(() => page.selectOption('#style', style));
   }
   for (const [id, words] of Object.entries({
-    zoom: '2.00x', panX: 'Far left', panY: 'Bottom', size: '5.25 in', count: '22 count', colors: 'Up to 6', smoothing: 'Strong',
+    zoom: '2.00x', panX: 'Far left', panY: 'Bottom', count: '22 count', colors: 'Up to 6', smoothing: 'Strong',
   })) {
     await expect(page.locator(`#${id}-value`)).toHaveText(words);
     await expect(page.locator(`#${id}`)).toHaveAttribute('aria-valuetext', words);
   }
   // the last of many quick changes wins
-  await page.locator('#size').evaluate((el) => {
-    for (let v = 3; v <= 6; v += 0.25) {
+  await page.locator('#colors').evaluate((el) => {
+    for (let v = 40; v >= 5; v--) {
       el.value = v;
       el.dispatchEvent(new Event('input', { bubbles: true }));
     }
   });
+  await expect(page.locator('#fact-colors')).toHaveText('5');
   await expect(page.locator('#fact-size')).toHaveText('3 x 6 in');
   expect(problems).toEqual([]);
 });
@@ -102,7 +103,7 @@ test('estimate and built pages follow the price; other changes mark the pages ou
   await ready(page);
   await expect(page.locator('#estimate-main')).toHaveText('20 skeins');
   await page.click('#build');
-  await expect(page.locator('#pages canvas')).toHaveCount(6);
+  await expect(page.locator('#pages .page')).toHaveCount(6);
   const cover = () => page.locator('#pages canvas').first().evaluate((c) => c.toDataURL());
   const before = await cover();
   await setPrice(page, '$0,99');
@@ -128,14 +129,14 @@ test('estimate and built pages follow the price; other changes mark the pages ou
 test('saves a readable PDF with no photo location in it or in storage', async ({ page }) => {
   const problems = await openApp(page);
   await choose(page, withExif(await makePicture(page, 1200, 900)));
-  await expect(grid(page)).toHaveText('74 x 98');
+  await expect(grid(page)).toHaveText('70 x 93');
   await setPrice(page, '0.99');
   await page.click('#build');
-  await expect(page.locator('#pages canvas')).toHaveCount(6);
+  await expect(page.locator('#pages .page')).toHaveCount(6);
   await page.selectOption('#chart-style', 'bw');
   const { name, bytes } = await savePdf(page);
   const colors = await page.locator('#fact-colors').textContent();
-  expect(name).toBe(`cross-stitch-74x98-${colors}-colors.pdf`);
+  expect(name).toBe(`cross-stitch-70x93-${colors}-colors.pdf`);
   await expect(page.locator('#save-note')).toHaveText('Saved. Print at 100% or Fit to page on Letter paper.');
 
   const pdf = await getDocument({ data: new Uint8Array(bytes), verbosity: 0 }).promise;
@@ -161,16 +162,17 @@ test('saves a readable PDF with no photo location in it or in storage', async ({
 test('remembers settings, price and photo; the sample button forgets the photo', async ({ page }) => {
   await openApp(page);
   await choose(page, await makePicture(page, 800, 800));
-  await expect(grid(page)).toHaveText('98 x 98');
+  await expect(grid(page)).toHaveText('70 x 70');
   await setSlider(page, 'count', 1);
   await page.selectOption('#style', 'monet');
+  await page.selectOption('#size', '8x10');
   await page.getByRole('radio', { name: 'Tall' }).check();
   await setPrice(page, '1.50');
-  await expect(grid(page)).toHaveText('28 x 56');
+  await expect(grid(page)).toHaveText('40 x 80');
   const look = () => page.locator('#preview').evaluate((c) => c.toDataURL());
   const before = await look();
   await page.reload();
-  await expect(grid(page)).toHaveText('28 x 56');
+  await expect(grid(page)).toHaveText('40 x 80');
   expect(await look()).toBe(before);
   await expect(page.locator('#price')).toHaveValue('1.50');
   await expect(page.locator('#style')).toHaveValue('monet');
@@ -193,7 +195,7 @@ test('works when storage is blocked or holds nonsense', async ({ browser, baseUR
   });
   expect(await openApp(page)).toEqual([]);
   await choose(page, await makePicture(page, 600, 600));
-  await expect(grid(page)).toHaveText('98 x 98');
+  await expect(grid(page)).toHaveText('70 x 70');
   await page.close();
 
   const other = await browser.newPage({ baseURL });
@@ -201,7 +203,7 @@ test('works when storage is blocked or holds nonsense', async ({ browser, baseUR
     localStorage.setItem('gridcraft-settings', '{"size":"big","count":13,"colors":900,"shape":"blob","style":"toString"}');
   });
   expect(await openApp(other)).toEqual([]);
-  await expect(grid(other)).toHaveText('74 x 98');
+  await expect(grid(other)).toHaveText('70 x 93');
   await expect(other.locator('#colors')).toHaveValue('40');
   await other.close();
 });
@@ -209,9 +211,9 @@ test('works when storage is blocked or holds nonsense', async ({ browser, baseUR
 test('converts on the page when workers are not available', async ({ page }) => {
   await page.addInitScript(() => { window.Worker = class { constructor() { throw new Error('none'); } }; });
   expect(await openApp(page)).toEqual([]);
-  await expect(grid(page)).toHaveText('74 x 98');
+  await expect(grid(page)).toHaveText('70 x 93');
   await setSlider(page, 'count', 0);
-  await expect(grid(page)).toHaveText('32 x 42');
+  await expect(grid(page)).toHaveText('30 x 40');
 });
 
 for (const [name, size] of [['phone', { width: 360, height: 740 }], ['tablet', { width: 820, height: 1180 }], ['desktop', { width: 1280, height: 800 }]]) {
@@ -247,7 +249,7 @@ test('works by keyboard alone', async ({ page }) => {
   await expect(page.locator('#colors-value')).toHaveText('Up to 4');
   await page.locator('[name=shape]').first().focus();
   await page.keyboard.press('ArrowRight');
-  await expect(grid(page)).toHaveText('98 x 98');
+  await expect(grid(page)).toHaveText('70 x 70');
   await page.locator('#build').focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('#pattern-title')).toBeFocused();
@@ -301,4 +303,23 @@ test('settings window: opens from the header or the estimate, and is accessible'
   await expect(settings).toBeVisible();
   await page.mouse.click(5, 5);
   await expect(settings).toBeHidden();
+});
+
+test('16 x 20 in on the finest fabric: pages are drawn only near the screen, and the PDF is complete', async ({ page }) => {
+  test.slow();
+  const problems = await openApp(page);
+  await page.selectOption('#size', '16x20');
+  await setSlider(page, 'count', 7);
+  await expect(grid(page)).toHaveText('330 x 440');
+  await page.click('#build');
+  await expect(page.locator('#pages .page')).toHaveCount(83);
+  await expect(page.locator('#pages canvas').first()).toBeVisible();
+  expect(await page.locator('#pages canvas').count()).toBeLessThan(6);
+  await page.locator('.page').last().scrollIntoViewIfNeeded();
+  await expect(page.locator('.page').last().locator('canvas')).toBeVisible();
+  await expect.poll(() => page.locator('#pages canvas').count()).toBeLessThan(6);
+  const { bytes } = await savePdf(page);
+  expect(bytes.length).toBeLessThan(12e6);
+  expect((await getDocument({ data: new Uint8Array(bytes), verbosity: 0 }).promise).numPages).toBe(83);
+  expect(problems).toEqual([]);
 });

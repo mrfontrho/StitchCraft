@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { convert, SYMBOLS } from '../../site/js/convert.js';
-import { AIDA, estimate, parsePrice, stitchesPerSkein } from '../../site/js/estimate.js';
+import { AIDA, SIZES, estimate, parsePrice, stitchesPerSkein } from '../../site/js/estimate.js';
 import { dollars } from '../../site/js/format.js';
 import { splitSections } from '../../site/js/layout.js';
 import { STYLE_LABELS } from '../../site/js/styles.js';
@@ -10,7 +10,7 @@ import { defaults, testPhoto } from './pictures.js';
 
 const photo = testPhoto();
 
-test('grid sizes for a 3:4 portrait at 7 in', () => {
+test('grid sizes for a 3:4 portrait in a 7 x 7 in space', () => {
   for (const [count, w, h] of [[6, 32, 42], [14, 74, 98], [22, 116, 154]]) {
     const p = convert(photo, { ...defaults, count });
     assert.deepEqual([p.width, p.height, p.grid.length], [w, h, w * h]);
@@ -20,10 +20,11 @@ test('grid sizes for a 3:4 portrait at 7 in', () => {
 test('the finished pattern is never longer than the chosen size', () => {
   const small = testPhoto(90, 60);
   for (const count of AIDA) {
-    for (let size = 3; size <= 7; size += 0.25) {
+    for (const size of SIZES) {
       for (const shape of ['full', 'square', 'tall']) {
         const p = convert(small, { ...defaults, count, size, shape, colors: 4 });
-        assert.ok(Math.max(p.width, p.height) / count <= size);
+        assert.ok(Math.max(p.width, p.height) / count <= size[1]);
+        assert.ok(Math.min(p.width, p.height) / count <= size[0]);
       }
     }
   }
@@ -49,7 +50,7 @@ test('skeins round up for each color, then add; cost and yards follow', () => {
   assert.equal(skeins, 20);
   assert.equal(yards, 35);
   assert.equal(dollars(skeins * 0.99), '$19.80');
-  const p = convert(photo, { ...defaults, count: 6, size: 7 });
+  const p = convert(photo, { ...defaults, count: 6 });
   for (const t of p.palette) assert.equal(t.skeins, Math.ceil(t.stitches / 250));
 });
 
@@ -84,7 +85,7 @@ test('thread table and symbols are well formed', () => {
 test('every style works at both ends of every setting, and repeats exactly', () => {
   for (const style of Object.keys(STYLE_LABELS)) {
     for (const shape of ['full', 'square', 'tall']) {
-      for (const [count, size, colors, smoothing, zoom] of [[6, 3, 4, 0, 1], [22, 7, 40, 3, 4]]) {
+      for (const [count, size, colors, smoothing, zoom] of [[6, [4, 4], 4, 0, 1], [22, [7, 7], 40, 3, 4]]) {
         const settings = { ...defaults, style, shape, count, size, colors, smoothing, zoom };
         const first = convert(photo, settings);
         assert.ok(first.grid.every((t) => t >= 0 && t < 206), `${style} ${shape}`);
@@ -102,4 +103,14 @@ test('very small and very long pictures work', () => {
       assert.ok(Math.min(p.width, p.height) >= 8);
     }
   }
+});
+
+test('the largest size: 16 x 20 in at 22 count, in every style', () => {
+  for (const style of Object.keys(STYLE_LABELS)) {
+    const p = convert(testPhoto(720, 900), { ...defaults, style, size: [16, 20], count: 22, colors: 40 });
+    assert.deepEqual([p.width, p.height], [352, 440]);
+    assert.ok(p.palette.length <= 40);
+  }
+  const wide = convert(testPhoto(900, 720), { ...defaults, size: [16, 20], count: 6 });
+  assert.deepEqual([wide.width, wide.height], [120, 96]);
 });

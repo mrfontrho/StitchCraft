@@ -1,5 +1,10 @@
 // Fabric counts, strands, skeins, yards and cost.
 export const AIDA = [6, 8, 11, 14, 16, 18, 20, 22];
+/** Common ready-made frame sizes in inches, [short side, long side]. */
+export const SIZES = [
+  [4, 4], [4, 6], [5, 7], [6, 6], [8, 8], [8, 10], [9, 12], [11, 14], [12, 12], [12, 16], [16, 16], [16, 20],
+];
+export const DEFAULT_SIZE = '5x7';
 const STRANDS = { 6: 6, 8: 4, 11: 3, 14: 2, 16: 2, 18: 2, 20: 1, 22: 1 };
 const YARDS_PER_SKEIN = 8.7;
 
