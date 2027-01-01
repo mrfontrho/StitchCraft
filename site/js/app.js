@@ -201,8 +201,10 @@ const showSample = async (reset) => {
     const picture = await openPicture(new URL('../sample/sample.png', import.meta.url).href);
     if (turn !== opening) return;
     if (reset) {
+      // finish deleting before showing the sample, so a quick reload can't bring the photo back
+      await deletePicture();
+      if (turn !== opening) return;
       resetPosition();
-      deletePicture();
     }
     setPicture(picture, true);
     $('photo-note').textContent = PHOTO_NOTE;

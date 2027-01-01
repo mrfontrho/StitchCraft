@@ -47,16 +47,15 @@ const withTable = (mode, action) =>
 let last = Promise.resolve();
 const queued = (mode, action) => (last = last.then(() => withTable(mode, action)).catch(() => null));
 
+/** Stops waiting after two seconds, so a stuck database cannot hold up the app. */
+const orGiveUp = (work) => Promise.race([work, new Promise((resolve) => setTimeout(resolve, 2000, null))]);
+
 /** Saves bare pixels, so no location or camera data can come along. */
 export const savePicture = ({ width, height, data }) => queued('readwrite', (t) => t.put({ width, height, data }, KEY));
-export const deletePicture = () => queued('readwrite', (t) => t.delete(KEY));
+export const deletePicture = () => orGiveUp(queued('readwrite', (t) => t.delete(KEY)));
 
-/** Gives up after two seconds, so a stuck database cannot keep the app from opening. */
 export const loadPicture = async () => {
-  const saved = await Promise.race([
-    queued('readonly', (t) => t.get(KEY)),
-    new Promise((resolve) => setTimeout(resolve, 2000, null)),
-  ]);
+  const saved = await orGiveUp(queued('readonly', (t) => t.get(KEY)));
   const ok = saved?.width > 0 && saved.height > 0 && saved.data?.length === saved.width * saved.height * 4;
   return ok ? saved : null;
 };
