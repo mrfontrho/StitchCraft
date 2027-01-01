@@ -1,4 +1,4 @@
-# Gridcraft: photo cross stitch maker
+# StitchCraft: photo cross stitch maker
 
 Turn a photo into a printable cross stitch pattern. Choose the size, Aida count, number of thread colors and a style, watch the stitched preview change, then save a PDF with a thread key and easy-to-follow chart pages.
 

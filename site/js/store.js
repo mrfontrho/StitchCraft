@@ -1,6 +1,7 @@
 // Saved settings (localStorage) and the saved picture (IndexedDB). Every key starts with the project
 // name because all projects on one github.io address share storage. If storage is blocked, full or
 // cleared, reads return null and writes do nothing.
+// the app's first name, kept so nobody loses saved work
 const PREFIX = 'gridcraft-';
 const DB = `${PREFIX}pictures`;
 const TABLE = 'pictures';

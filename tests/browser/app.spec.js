@@ -261,7 +261,7 @@ for (const width of [360, 1280]) {
     await page.setViewportSize({ width, height: 740 });
     const problems = await openApp(page, './?from=somewhere#part');
     await page.click('#share');
-    const window = page.getByRole('dialog', { name: 'Share Gridcraft' });
+    const window = page.getByRole('dialog', { name: 'Share StitchCraft' });
     await expect(window).toBeVisible();
     const code = await page.locator('#share-code').evaluate((c) => {
       const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height);

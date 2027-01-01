@@ -1,6 +1,6 @@
 {
-  "name": "Photo Cross Stitch Maker",
-  "short_name": "Gridcraft",
+  "name": "StitchCraft: photo cross stitch maker",
+  "short_name": "StitchCraft",
   "description": "Turn a photo into a printable cross stitch pattern. Private, and works offline.",
   "id": "./",
   "start_url": "./",

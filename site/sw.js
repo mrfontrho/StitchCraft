@@ -1,7 +1,7 @@
 // Stores every app file on the first visit, then serves them from the device.
 // The version and file list below are written by `npm run stamp`. A test fails if they are out of date.
 /* stamp:start */
-const VERSION = '895ca9c684e3';
+const VERSION = '49b789790ebe';
 const FILES = [
   'css/app.css',
   'fonts/OFL.txt',
@@ -40,6 +40,7 @@ const FILES = [
 ];
 /* stamp:end */
 
+// the app's first name, kept so caches from older versions are still found and deleted
 const PREFIX = 'gridcraft-app-';
 const CACHE = PREFIX + VERSION;
 

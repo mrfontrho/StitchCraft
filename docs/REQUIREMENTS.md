@@ -345,7 +345,7 @@ Claude Code should use the default unless told otherwise.
 
 | Decision | Default |
 |---|---|
-| App name | Photo Cross Stitch Maker |
+| App name | StitchCraft |
 | Sample picture | New original illustration, not the owner's lighthouse photo |
 | License | None added until the owner chooses |
 | Custom domain | None |
