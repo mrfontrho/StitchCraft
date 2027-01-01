@@ -1,6 +1,6 @@
-# StitchCraft: photo cross stitch maker
+# StitchCraft: photo stitch pattern maker
 
-Turn a photo into a printable cross stitch pattern. Choose the size, Aida count, number of thread colors and color palette, watch the stitched preview change, then save a PDF with a thread key, easy-to-follow chart pages to print, and one full chart to zoom in on with a tablet or computer.
+Turn a photo into a printable cross stitch or needlepoint pattern. Choose the size, Aida count or canvas mesh, number of thread colors and color palette, watch the stitched preview change, then save a PDF with a thread key, easy-to-follow chart pages to print, and one full chart to zoom in on with a tablet or computer.
 
 - Free, with no account.
 - Your photo never leaves your device.

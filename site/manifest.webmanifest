@@ -1,7 +1,7 @@
 {
   "name": "StitchCraft",
   "short_name": "StitchCraft",
-  "description": "Turn a photo into a printable cross stitch pattern. Private, and works offline.",
+  "description": "Turn a photo into a printable cross stitch or needlepoint pattern. Private, and works offline.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

@@ -1,7 +1,7 @@
 // Printable pages, US Letter in points, origin at the top left. Every page is drawn through a
 // surface with rect, line, text and image, so screen pages and PDF pages always match.
-import { estimate, stitchesPerSkein } from './estimate.js';
-import { dollars, finishedSize, number, plural, strandText } from './format.js';
+import { costs, CRAFTS, cutSize, estimate, stitchesPerSkein } from './estimate.js';
+import { countText, dollars, finishedSize, number, plural, strandText } from './format.js';
 
 export const PAGE = { width: 612, height: 792, margin: 36 };
 const RED = '#a93a2a';
@@ -24,20 +24,24 @@ const ink = (thread) => (thread.lightness > 58 ? '#000000' : '#ffffff');
 const footer = (s, text) => s.text(text, PAGE.width / 2, 770, 8, { align: 'center', color: '#555555' });
 
 /** Page 1. `image` is the stitched preview, in whatever form the surface accepts. */
-export const drawCover = (pattern, surface, { image, price = 0 }) => {
-  const { width: W, height: H, count } = pattern;
+export const drawCover = (pattern, surface, { image, price = 0, canvasPrice = 0 }) => {
+  const { width: W, height: H } = pattern;
   const s = surface;
   const { skeins, yards } = estimate(pattern);
-  const cut = (stitches) => Math.ceil(stitches / count + 4);
+  const cost = costs(pattern, price, canvasPrice);
+  const cut = cutSize(pattern);
+  const needlepoint = pattern.craft === 'needlepoint';
   const lines = [
-    `Finished size ${finishedSize(pattern)} (${W} x ${H} stitches) on ${count} count aida`,
-    `Cut white fabric to at least ${cut(W)} x ${cut(H)} in, which leaves 2 in on each side`,
-    `${pattern.palette.length} DMC colors, ${strandText(count)}, full cross stitches only, ${number(W * H)} stitches in total`,
+    `Finished size ${finishedSize(pattern)} (${W} x ${H} stitches) on ${countText(pattern)} ${needlepoint ? 'canvas' : 'aida'}`,
+    `Cut ${needlepoint ? 'needlepoint canvas' : 'white fabric'} to at least ${cut.join(' x ')} in, which leaves 2 in on each side`,
+    `${pattern.palette.length} DMC colors, ${strandText(pattern)}, ${needlepoint ? 'tent stitch' : 'full cross stitches'} only, ${number(W * H)} stitches in total`,
+    needlepoint && 'Each chart square is one tent stitch over one crossing of the canvas. Work it in basketweave or continental.',
     pattern.look,
     `Buy ${plural(skeins, 'skein')} (about ${plural(yards, 'yard')} used)` +
-      (price ? `, about ${dollars(skeins * price)} at ${dollars(price)} each, before tax` : ''),
+      (price ? `, about ${dollars(cost.thread)} at ${dollars(price)} each, before tax` : ''),
+    cost.canvas && `Canvas about ${dollars(cost.canvas)} at ${dollars(canvasPrice)} a yard. Thread and canvas together about ${dollars(cost.total)}`,
   ].filter(Boolean);
-  s.text(`${pattern.name} cross stitch`, PAGE.margin, 60, 24, { bold: true });
+  s.text(`${pattern.name} ${CRAFTS[pattern.craft].name}`, PAGE.margin, 60, 24, { bold: true });
   lines.forEach((t, i) => s.text(t, PAGE.margin, 82 + i * 15, 10.5));
 
   const k = Math.min(540 / W, 560 / H);
@@ -68,7 +72,7 @@ const drawKey = (pattern, s, { blackAndWhite }) => {
   const M = PAGE.margin;
   s.text('Thread key', M, 54, 24, { bold: true });
   s.text(
-    `Skeins allow about ${number(stitchesPerSkein(pattern.count))} stitches each with ${strandText(pattern.count)}, including some waste.`,
+    `Skeins allow about ${number(stitchesPerSkein(pattern))} stitches each with ${strandText(pattern)}, including some waste.`,
     M, 72, 9.5,
   );
   s.text('Colors shown here are approximate. Match threads by DMC number.', M, 85, 9.5);

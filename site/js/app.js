@@ -1,8 +1,8 @@
 // Controls, state and page wiring.
 import { hueName } from './color.js';
 import { createConverter } from './converter.js';
-import { AIDA, DEFAULT_SIZE, estimate, parsePrice, SIZES, TYPICAL_PRICE } from './estimate.js';
-import { dollars, finishedSize, inches, number, plural } from './format.js';
+import { costs, CRAFTS, cutSize, DEFAULT_SIZE, estimate, parsePrice, TYPICAL_CANVAS_PRICE, TYPICAL_PRICE } from './estimate.js';
+import { countText, dollars, finishedSize, inches, number, plural } from './format.js';
 import { setUpInstall, setUpOffline } from './install.js';
 import { pagesOf } from './layout.js';
 import { openPicture } from './picture.js';
@@ -21,15 +21,33 @@ const CANNOT_OPEN =
 
 // ---- settings ----
 
+const crafts = [...document.querySelectorAll('[name=craft]')];
 const shapes = [...document.querySelectorAll('[name=shape]')];
-$('size').replaceChildren(...SIZES.map(([a, b]) => new Option(`${a} x ${b} in`, `${a}x${b}`)));
-$('size').value = DEFAULT_SIZE;
+
+const chosenCraft = () => crafts.find((r) => r.checked).value;
+
+/** Fits the size menu and count slider to a craft and labels them. */
+const fitCraft = (craft, count, size) => {
+  const { counts, sizes } = CRAFTS[craft];
+  // a size this craft doesn't offer becomes the one closest in area
+  const [a, b] = size.split('x').map(Number);
+  const gap = (s) => Math.abs(s[0] * s[1] - a * b);
+  const pick = sizes.find((s) => s.join('x') === size) ?? sizes.reduce((x, y) => (gap(y) < gap(x) ? y : x));
+  $('size').replaceChildren(...sizes.map((s) => new Option(`${s.join(' x ')} in`, s.join('x'))));
+  $('size').value = pick.join('x');
+  $('size-label').textContent = craft === 'needlepoint' ? 'Finished size' : 'Frame size';
+  $('count').max = counts.length - 1;
+  $('count').value = counts.indexOf(count);
+  $('count-label').textContent = craft === 'needlepoint' ? 'Canvas mesh' : 'Aida count';
+  $('fabric').classList.toggle('canvas', craft === 'needlepoint');
+};
 
 const readSettings = () => ({
+  craft: chosenCraft(),
   shape: shapes.find((r) => r.checked).value,
   size: $('size').value.split('x').map(Number),
   ...Object.fromEntries(SLIDERS.map((id) => [id, +$(id).value])),
-  count: AIDA[$('count').value],
+  count: CRAFTS[chosenCraft()].counts[$('count').value],
 });
 
 const restoreSettings = () => {
@@ -39,15 +57,17 @@ const restoreSettings = () => {
   } catch {
     return;
   }
+  const craft = crafts.find((r) => r.value === saved.craft);
+  if (craft) craft.checked = true;
+  const { counts, sizes, start } = CRAFTS[chosenCraft()];
+  const size = sizes.find((s) => s.join() === String(saved.size))?.join('x') ?? DEFAULT_SIZE;
+  fitCraft(chosenCraft(), counts.includes(saved.count) ? saved.count : start.count, size);
   for (const id of SLIDERS) {
-    const value = id === 'count' ? AIDA.indexOf(saved.count) : saved[id];
     // range inputs keep numbers inside their own limits
-    if (Number.isFinite(value) && !(id === 'count' && value < 0)) $(id).value = value;
+    if (id !== 'count' && Number.isFinite(saved[id])) $(id).value = saved[id];
   }
   const shape = shapes.find((r) => r.value === saved.shape);
   if (shape) shape.checked = true;
-  const size = String(saved.size).replace(',', 'x');
-  if (SIZES.some((s) => s.join('x') === size)) $('size').value = size;
 };
 
 const along = (v, start, end, word) => (v === 0 ? start : v === 100 ? end : v === 50 ? 'Centered' : `${v}% ${word}`);
@@ -57,7 +77,7 @@ const IN_WORDS = {
   panY: (s) => along(s.panY, 'Top', 'Bottom', 'down'),
   hue: (s) => hueName(s.hue).replace(/^./, (c) => c.toUpperCase()),
   tint: (s) => (s.tint ? `${s.tint}%` : 'True colors'),
-  count: (s) => `${s.count} count`,
+  count: countText,
   colors: (s) => `Up to ${s.colors}`,
   smoothing: (s) => ['Off', 'Light', 'Medium', 'Strong'][s.smoothing],
 };
@@ -87,7 +107,8 @@ let photoId = 0; // goes up with every new picture
 let isSample = true;
 let current = null; // {pattern, settings, key, isSample}: the last finished conversion
 let built = null;
-let price = 0;
+let price = 0; // dollars per skein
+let canvasPrice = 0; // dollars per yard, for needlepoint
 
 const keyOf = (settings) => JSON.stringify(settings) + photoId;
 const pixelRatio = () => Math.min(3, devicePixelRatio || 1);
@@ -114,9 +135,11 @@ const showEstimate = () => {
   const { skeins, yards } = estimate(current.pattern);
   const bought = plural(skeins, 'skein');
   const used = `about ${plural(yards, 'yard')} used`;
-  $('estimate-main').textContent = price ? dollars(skeins * price) : bought;
+  const { thread, canvas, total } = costs(current.pattern, price, canvasPrice);
+  $('estimate-main').textContent = price ? dollars(total) : bought;
   $('estimate-detail').textContent = price
-    ? `${bought} at ${dollars(price)} each, ${used}. Estimate before tax.`
+    ? `${canvas ? `Thread ${dollars(thread)}: ` : ''}${bought} at ${dollars(price)} each, ${used}. ` +
+      `${canvas ? `Canvas ${dollars(canvas)}: a ${cutSize(current.pattern).join(' x ')} in piece. ` : ''}Estimate before tax.`
     : `Estimate, ${used}. Add a price to see the cost.`;
 };
 
@@ -141,7 +164,7 @@ const showPattern = (pattern, request) => {
     }),
   );
   $('fact-size').textContent = finishedSize(pattern);
-  $('fact-count').textContent = `${pattern.count} count`;
+  $('fact-count').textContent = countText(pattern);
   $('fact-grid').textContent = `${pattern.width} x ${pattern.height}`;
   $('fact-total').textContent = number(pattern.grid.length);
   $('fact-colors').textContent = pattern.palette.length;
@@ -160,6 +183,20 @@ const settingsChanged = () => {
   writeText('settings', JSON.stringify(settings));
   $('stale').hidden = !built || built.key === key;
   if (photoId) converter.request({ settings, key, isSample });
+};
+
+// Changing craft moves the sliders to that craft's usual settings, but keeps ones the person chose.
+let craftBefore;
+const craftChanged = () => {
+  const craft = chosenCraft();
+  const from = CRAFTS[craftBefore].start;
+  const { start, counts } = CRAFTS[craft];
+  const count = CRAFTS[craftBefore].counts[$('count').value];
+  const nearest = counts.reduce((a, b) => (Math.abs(b - count) < Math.abs(a - count) ? b : a));
+  fitCraft(craft, count === from.count ? start.count : nearest, $('size').value);
+  for (const id of ['colors', 'smoothing']) if (+$(id).value === from[id]) $(id).value = start[id];
+  craftBefore = craft;
+  settingsChanged();
 };
 
 // ---- picture ----
@@ -216,15 +253,15 @@ const showSample = async (reset) => {
 // ---- built pattern ----
 
 const art = document.createElement('canvas'); // the stitched picture on the cover
-const pageOptions = () => ({ image: art, price, blackAndWhite: $('chart-style').value === 'bw' });
+const pageOptions = () => ({ image: art, price, canvasPrice, blackAndWhite: $('chart-style').value === 'bw' });
 
 const showSummary = () => {
   const p = built.pattern;
   const { skeins } = estimate(p);
   const pages = $('pages').childElementCount;
   $('summary').textContent =
-    `${finishedSize(p)} on ${p.count} count, ${plural(p.palette.length, 'color')}, ${plural(pages - 3, 'section')}, ${pages - 1} pages to print plus one full chart for screens. ` +
-    `${plural(skeins, 'skein')}${price ? `, about ${dollars(skeins * price)} before tax` : ''}.`;
+    `${finishedSize(p)} on ${countText(p)}, ${plural(p.palette.length, 'color')}, ${plural(pages - 3, 'section')}, ${pages - 1} pages to print plus one full chart for screens. ` +
+    `${plural(skeins, 'skein')}${price ? `, about ${dollars(costs(p, price, canvasPrice).total)} ${p.craft === 'needlepoint' && canvasPrice ? 'with canvas, ' : ''}before tax` : ''}.`;
 };
 
 // Pages are drawn as they come near the screen and dropped when they leave it. The largest pattern
@@ -264,7 +301,9 @@ const showPages = () => {
 
 const priceChanged = () => {
   price = parsePrice($('price').value);
+  canvasPrice = parsePrice($('canvas-price').value);
   writeText('price', $('price').value);
+  writeText('canvas-price', $('canvas-price').value);
   showEstimate();
   if (!built) return;
   // only the cover shows the cost
@@ -301,8 +340,8 @@ const save = async () => {
     const p = built.pattern;
     const pages = pagesOf(p, pageOptions());
     const result = await savePdf({
-      id: JSON.stringify([built.key, $('chart-style').value, price]),
-      name: `cross-stitch-${p.width}x${p.height}-${p.palette.length}-colors.pdf`,
+      id: JSON.stringify([built.key, $('chart-style').value, price, canvasPrice]),
+      name: `${CRAFTS[p.craft].name.replace(' ', '-')}-${p.width}x${p.height}-${p.palette.length}-colors.pdf`,
       pages,
       art,
       onPage: (n) => ($('save-progress').textContent = `Page ${n} of ${pages.length}`),
@@ -331,8 +370,9 @@ $('true-colors').onclick = () => {
   setPalette($('hue').value, 0);
   $('tint').focus(); // the button hides itself
 };
+for (const radio of crafts) radio.addEventListener('change', craftChanged);
 for (const control of [$('size'), ...shapes]) control.addEventListener('change', settingsChanged);
-$('price').addEventListener('input', priceChanged);
+for (const id of ['price', 'canvas-price']) $(id).addEventListener('input', priceChanged);
 $('choose').onclick = () => $('file').click();
 $('file').onchange = ({ target }) => {
   const [file] = target.files;
@@ -345,11 +385,15 @@ $('chart-style').onchange = showPages;
 $('save').onclick = save;
 new ResizeObserver(drawPreview).observe($('stage'));
 
+fitCraft('cross', CRAFTS.cross.start.count, DEFAULT_SIZE);
 restoreSettings();
+craftBefore = chosenCraft();
 labelSliders(readSettings());
 // an emptied field is remembered as no price; only a first visit gets the typical one
 $('price').value = readText('price') ?? TYPICAL_PRICE;
+$('canvas-price').value = readText('canvas-price') ?? TYPICAL_CANVAS_PRICE;
 price = parsePrice($('price').value);
+canvasPrice = parsePrice($('canvas-price').value);
 setUpShare($);
 setUpWindow($('settings-window'), { open: [$('settings'), $('change-price')], close: $('settings-close') });
 setUpInstall($('install'), $('install-hint'));

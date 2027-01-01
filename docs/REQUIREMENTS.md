@@ -70,6 +70,7 @@ The layout must work from 360 px wide upward with no sideways page scrolling.
 
 | Control | Type | Range | Default |
 |---|---|---|---|
+| Craft | Two choices | Cross stitch, Needlepoint | Cross stitch |
 | Shape | Three choices | Full photo, Square, Tall (1:2) | Full photo |
 | Zoom | Slider | 1 to 4, step 0.05 | 1 |
 | Left to right | Slider | 0 to 100 | 50 |
@@ -80,6 +81,7 @@ The layout must work from 360 px wide upward with no sideways page scrolling.
 | Thread colors | Slider | 4 to 40 | 20 |
 | Smoothing | Slider | Off, Light, Medium, Strong | Light |
 | Price per skein ($), in the Settings window | Number field | Above 0, below 1000 | 0.90, a typical US price |
+| Canvas price per yard ($), in the Settings window | Number field | Above 0, below 1000 | 60.00, a typical US price |
 
 - **CTL-1** Zoom and the two position sliders sit in a collapsible "Zoom and position" area.
 - **CTL-2** Every slider shows its current value in plain words, such as "14 count" or "Light".
@@ -154,6 +156,27 @@ The same picture and settings must always give the same pattern. Random effects 
 | 18 | 2 | 2,300 |
 | 20 | 1 | 5,150 |
 | 22 | 1 | 5,650 |
+
+### Needlepoint
+
+The grid, thread matching and charts are the same. These differ:
+
+| Canvas mesh | Strands of floss | Yards per square inch | Stitches per skein |
+|---|---|---|---|
+| 10 | 10 | 1.0 | 450 |
+| 12 | 8 | 1.2 | 700 |
+| 13 | 7 | 1.3 | 850 |
+| 14 | 6 | 1.4 | 1,050 |
+| 18 | 4 | 1.9 | 1,950 |
+| 24 | 2 | 2.5 | 5,250 |
+
+`stitches per skein = round(mesh^2 * 8.7 * 6 / (strands * yards per square inch * 1.15) / 50) * 50`
+
+- **NDL-1** The count slider offers the mesh sizes above and is labeled "Canvas mesh".
+- **NDL-2** Needlepoint starts at 18 mesh, 16 colors and Medium smoothing. Cross stitch starts at 14 count, 20 colors and Light. Changing craft moves sliders still at their starting value, and moves a chosen count to the nearest one offered.
+- **NDL-4** Needlepoint offers its own sizes: 3x3, 4x4, 4x5, 5x7, 8x8, 8x10, 10x10, 12x12, 12x16, 14x14, 16x16 and 16x20 in. A size the other craft lacks becomes the closest in area.
+- **NDL-5** Needlepoint cost is thread plus canvas. `canvas = cut width * cut height * price per yard / 1440`, for canvas 36 x 40 in to the yard. With no canvas price, count thread only.
+- **NDL-3** The preview shows tent stitch on open canvas. The PDF names canvas, mesh and tent stitch, and its filename starts with `needlepoint-`.
 
 `yards used = max(1, round(total stitches / stitches per skein * 8.7))`, where 8.7 yd is the length of one skein.
 

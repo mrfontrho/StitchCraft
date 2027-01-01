@@ -19,7 +19,7 @@ export const setUpShare = ($) => {
   const link = new URL('./', location.href).href;
   $('share-link').textContent = link;
   // this form of address fills in the message on both iPhone and Android
-  $('share-text').href = `sms:?&body=${encodeURIComponent(`Turn a photo into a cross stitch pattern with StitchCraft: ${link}`)}`;
+  $('share-text').href = `sms:?&body=${encodeURIComponent(`Turn a photo into a cross stitch or needlepoint pattern with StitchCraft: ${link}`)}`;
   try {
     drawCode($('share-code'), link);
   } catch {

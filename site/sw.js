@@ -1,7 +1,7 @@
 // Stores every app file on the first visit, then serves them from the device.
 // The version and file list below are written by `npm run stamp`. A test fails if they are out of date.
 /* stamp:start */
-const VERSION = 'e7e71188297b';
+const VERSION = 'ed559efc5489';
 const FILES = [
   'css/app.css',
   'fonts/OFL.txt',

@@ -75,9 +75,9 @@ const recorder = ({ width, height } = PAGE) => {
 test('nothing runs into the page margins', () => {
   const photos = [testPhoto(), testPhoto(900, 620), testPhoto(900, 900)];
   for (const photo of photos) {
-    for (const [count, size] of [[6, [7, 7]], [11, [7, 7]], [14, [7, 7]], [22, [7, 7]], [14, [16, 20]], [22, [16, 20]]]) {
-      const pattern = built({ count, size, colors: 40, hue: 240, tint: 100 }, photo);
-      for (const { calls } of drawPages(pattern, recorder, { price: 999.99 })) {
+    for (const craft of ['cross', 'needlepoint']) for (const [count, size] of [[craft === 'cross' ? 6 : 10, [7, 7]], [14, [7, 7]], [18, [7, 7]], [craft === 'cross' ? 22 : 24, [16, 20]]]) {
+      const pattern = built({ craft, count, size, colors: 40, hue: 240, tint: 100 }, photo);
+      for (const { calls } of drawPages(pattern, recorder, { price: 999.99, canvasPrice: 999.99 })) {
         for (const t of calls.text) {
           assert.ok(t.left >= PAGE.margin - 0.5 && t.right <= calls.width - PAGE.margin + 0.5, `"${t.text}" ${t.left} to ${t.right}`);
         }
@@ -142,4 +142,17 @@ test('the full chart holds every stitch, numbered to the last ten, on one page t
   const top = pattern.palette[0];
   assert.match(rows, /Fullchartforscreens/);
   assert.ok(rows.split(top.symbol).length - 1 >= top.stitches);
+});
+
+test('a needlepoint PDF talks about canvas and tent stitch', async () => {
+  const pages = await open(built({ craft: 'needlepoint', count: 18, size: [5, 7] }), { price: 0.9, canvasPrice: 60 });
+  const cover = pages[0].join('\n');
+  assert.match(cover, /Photo needlepoint/);
+  assert.match(cover, /on 18 mesh canvas/);
+  assert.match(cover, /Cut needlepoint canvas to at least 9 x 11 in/);
+  assert.match(cover, /4 strands, tent stitch only/);
+  assert.match(cover, /basketweave or continental/);
+  assert.match(cover, /Canvas about \$4\.13 at \$60\.00 a yard\. Thread and canvas together about \$\d+\.\d\d/);
+  assert.match(pages[2].join('\n'), /about 1,950 stitches each with 4 strands/);
+  assert.doesNotMatch(pages.flat().join(), /cross stitch|aida/i);
 });

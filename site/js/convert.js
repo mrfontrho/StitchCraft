@@ -157,12 +157,12 @@ const smoothGrid = (grid, W, H, level) => {
 
 /**
  * @param photo {width, height, data} with RGBA bytes
- * @param settings {shape, zoom, panX, panY, hue (0-359), tint (0-100), size ([short, long] in inches), count (stitches per inch), colors, smoothing (0-3)}
- * @returns {width, height, count, grid, palette, lone}; grid holds indexes into THREADS, row by row
+ * @param settings {craft, shape, zoom, panX, panY, hue (0-359), tint (0-100), size ([short, long] in inches), count (stitches per inch), colors, smoothing (0-3)}
+ * @returns {craft, width, height, count, grid, palette, lone}; grid holds indexes into THREADS, row by row
  */
 export const convert = (photo, settings) => {
   const frame = cropFrame(photo, settings);
-  const { size, count, colors, smoothing, hue, tint } = settings;
+  const { craft, size, count, colors, smoothing, hue, tint } = settings;
   const [W, H] = gridSize(frame[2] * photo.width, frame[3] * photo.height, size, count);
   const cells = averageCells(photo, frame, W, H);
   const shift = tint ? shiftToward(hue, tint) : (lab) => lab;
@@ -196,8 +196,8 @@ export const convert = (photo, settings) => {
         lightness: LABS[key][0],
         symbol: SYMBOLS[k],
         stitches: n,
-        skeins: Math.ceil(n / stitchesPerSkein(count)),
+        skeins: Math.ceil(n / stitchesPerSkein(settings)),
       };
     });
-  return { width: W, height: H, count, grid, palette, lone };
+  return { craft, width: W, height: H, count, grid, palette, lone };
 };

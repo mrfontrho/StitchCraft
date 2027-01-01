@@ -1,7 +1,7 @@
 // Two drawing surfaces with the same calls: canvas for the screen and a small PDF writer for print.
 
 /** Paints one stitch of each thread, stacked in a column. Returns its pixels, one number per pixel. */
-const stitchTiles = (palette, z) => {
+const stitchTiles = (palette, z, craft) => {
   const canvas = document.createElement('canvas');
   canvas.width = z;
   canvas.height = z * palette.length;
@@ -32,17 +32,25 @@ const stitchTiles = (palette, z) => {
       }
       c.stroke();
     };
-    stroke(false, t.color, 0.36);
-    stroke(true, 'rgba(0,0,0,.16)', 0.48);
-    stroke(true, t.color, 0.34);
+    if (craft === 'needlepoint') {
+      // one plump slanted stitch, with shade where it dips into the canvas
+      c.fillStyle = 'rgba(0,0,0,.3)';
+      c.fillRect(0, n * z, z, z);
+      stroke(true, t.color, 0.6);
+      stroke(true, 'rgba(255,255,255,.14)', 0.2);
+    } else {
+      stroke(false, t.color, 0.36);
+      stroke(true, 'rgba(0,0,0,.16)', 0.48);
+      stroke(true, t.color, 0.34);
+    }
     c.restore();
   });
   return new Uint32Array(c.getImageData(0, 0, canvas.width, canvas.height).data.buffer);
 };
 
-/** Draws the finished pattern as crossed stitches, `z` canvas pixels per stitch. */
-export const drawStitches = ({ width: W, height: H, grid, palette }, canvas, z) => {
-  const tiles = stitchTiles(palette, z);
+/** Draws the finished pattern as crossed or slanted stitches, `z` canvas pixels per stitch. */
+export const drawStitches = ({ craft, width: W, height: H, grid, palette }, canvas, z) => {
+  const tiles = stitchTiles(palette, z, craft);
   const tileOf = new Map(palette.map((t, n) => [t.thread, n * z * z]));
   const image = new ImageData(W * z, H * z);
   const out = new Uint32Array(image.data.buffer);

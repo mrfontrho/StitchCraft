@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { convert, SYMBOLS } from '../../site/js/convert.js';
-import { AIDA, SIZES, estimate, parsePrice, stitchesPerSkein } from '../../site/js/estimate.js';
+import { costs, CRAFTS, estimate, parsePrice, stitchesPerSkein } from '../../site/js/estimate.js';
 import { dollars } from '../../site/js/format.js';
 import { splitSections } from '../../site/js/layout.js';
 import { fromHex, shiftToward, toLab } from '../../site/js/color.js';
@@ -19,10 +19,10 @@ test('grid sizes for a 3:4 portrait in a 7 x 7 in space', () => {
 
 test('the finished pattern is never longer than the chosen size', () => {
   const small = testPhoto(90, 60);
-  for (const count of AIDA) {
-    for (const size of SIZES) {
+  for (const [craft, { counts, sizes }] of Object.entries(CRAFTS)) for (const count of counts) {
+    for (const size of sizes) {
       for (const shape of ['full', 'square', 'tall']) {
-        const p = convert(small, { ...defaults, count, size, shape, colors: 4 });
+        const p = convert(small, { ...defaults, craft, count, size, shape, colors: 4 });
         assert.ok(Math.max(p.width, p.height) / count <= size[1]);
         assert.ok(Math.min(p.width, p.height) / count <= size[0]);
       }
@@ -31,7 +31,9 @@ test('the finished pattern is never longer than the chosen size', () => {
 });
 
 test('stitches per skein', () => {
-  assert.deepEqual(AIDA.map(stitchesPerSkein), [250, 500, 950, 1800, 2050, 2300, 5150, 5650]);
+  const all = (craft) => CRAFTS[craft].counts.map((count) => stitchesPerSkein({ craft, count }));
+  assert.deepEqual(all('cross'), [250, 500, 950, 1800, 2050, 2300, 5150, 5650]);
+  assert.deepEqual(all('needlepoint'), [450, 700, 850, 1050, 1950, 5250]);
 });
 
 test('section splits', () => {
@@ -46,7 +48,7 @@ test('section splits', () => {
 });
 
 test('skeins round up for each color, then add; cost and yards follow', () => {
-  const { skeins, yards } = estimate({ count: 14, grid: Array(7252), palette: Array(20).fill({ skeins: 1 }) });
+  const { skeins, yards } = estimate({ craft: 'cross', count: 14, grid: Array(7252), palette: Array(20).fill({ skeins: 1 }) });
   assert.equal(skeins, 20);
   assert.equal(yards, 35);
   assert.equal(dollars(skeins * 0.99), '$19.80');
@@ -138,4 +140,26 @@ test('the color shift itself keeps lightness, and leaves black and white alone',
     for (const l of [0, 20, 50, 80, 100]) assert.equal(shift([l, 10, -10])[0], l);
     for (const l of [0, 100]) assert.ok(Math.hypot(...shift([l, 0, 0]).slice(1)) < 1e-9);
   }
+});
+
+test('needlepoint makes the same chart as cross stitch, with its own thread estimate', () => {
+  const settings = { ...defaults, count: 18 };
+  const cross = convert(photo, settings);
+  const canvas = convert(photo, { ...settings, craft: 'needlepoint' });
+  assert.deepEqual(canvas.grid, cross.grid);
+  for (const t of canvas.palette) assert.equal(t.skeins, Math.ceil(t.stitches / 1950));
+  assert.ok(estimate(canvas).yards > estimate(cross).yards);
+  for (const { counts, start } of Object.values(CRAFTS)) assert.ok(counts.includes(start.count));
+});
+
+test('needlepoint cost is thread plus the canvas it needs; cross stitch is thread alone', () => {
+  const canvas = convert(photo, { ...defaults, craft: 'needlepoint', size: [5, 7], count: 18 });
+  const { skeins } = estimate(canvas);
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} vs ${b}`);
+  // 9 x 11 in of a 36 x 40 in yard
+  near(costs(canvas, 0.9, 60).canvas, (99 * 60) / 1440);
+  near(costs(canvas, 0.9, 60).total, skeins * 0.9 + 4.125);
+  near(costs(canvas, 0.9, 0).total, skeins * 0.9);
+  assert.equal(costs(canvas, 0, 60).total, 0);
+  assert.equal(costs({ ...canvas, craft: 'cross' }, 0.9, 60).canvas, 0);
 });

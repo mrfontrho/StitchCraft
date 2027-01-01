@@ -299,7 +299,7 @@ test('settings window: opens from the header or the estimate, and is accessible'
   await expect(page.getByLabel('Price per skein ($)')).toHaveValue('0.90');
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   expect(violations.map((v) => v.id)).toEqual([]);
-  expect((await page.locator('#price').boundingBox()).height).toBeGreaterThanOrEqual(44);
+  for (const id of ['#price', '#canvas-price']) expect((await page.locator(id).boundingBox()).height).toBeGreaterThanOrEqual(44);
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(settings).toBeHidden();
   await page.getByRole('button', { name: 'Settings' }).click();
@@ -362,5 +362,71 @@ test('color wheel: drag toward a color, press the center, or go back to true col
   await page.getByRole('button', { name: 'Back to true colors' }).press('Enter');
   await expect.poll(look).toBe(original);
   await expect(page.locator('#tint')).toBeFocused();
+  expect(problems).toEqual([]);
+});
+
+test('craft toggle: sliders, preview, estimate and PDF all follow, and chosen values are kept', async ({ page }) => {
+  const problems = await openApp(page);
+  const look = () => page.locator('#preview').evaluate((c) => c.toDataURL());
+  const before = await look();
+  await page.getByRole('radio', { name: 'Needlepoint' }).check();
+  await expect(grid(page)).toHaveText('90 x 120');
+  expect(await look()).not.toBe(before);
+  await expect(page.getByLabel('Canvas mesh')).toHaveAttribute('aria-valuetext', '18 mesh');
+  await expect(page.locator('#count')).toHaveAttribute('max', '5');
+  await expect(page.locator('#colors-value')).toHaveText('Up to 16');
+  await expect(page.locator('#smoothing-value')).toHaveText('Medium');
+  await expect(page.locator('#fact-count')).toHaveText('18 mesh');
+  await page.click('#build');
+  await expect(page.locator('#summary')).toContainText('on 18 mesh');
+  const { name } = await savePdf(page);
+  expect(name).toMatch(/^needlepoint-90x120-\d+-colors\.pdf$/);
+
+  // remembered after a reload
+  await setSlider(page, 'count', 5);
+  await setSlider(page, 'colors', 9);
+  await expect(grid(page)).toHaveText('120 x 160');
+  await page.reload();
+  await expect(grid(page)).toHaveText('120 x 160');
+  await expect(page.getByRole('radio', { name: 'Needlepoint' })).toBeChecked();
+
+  // back again: a chosen mesh becomes the nearest count, chosen colors stay, the rest resets
+  await page.getByRole('radio', { name: 'Cross stitch' }).check();
+  await expect(page.getByLabel('Aida count')).toHaveAttribute('aria-valuetext', '22 count');
+  await expect(page.locator('#colors')).toHaveValue('9');
+  await expect(page.locator('#smoothing-value')).toHaveText('Light');
+  expect(problems).toEqual([]);
+});
+
+test('needlepoint has its own sizes, and a canvas price that only needlepoint counts', async ({ page }) => {
+  const problems = await openApp(page);
+  const size = page.locator('#size');
+  await size.selectOption('11x14');
+  await page.getByRole('radio', { name: 'Needlepoint' }).check();
+  await expect(page.getByLabel('Finished size', { exact: true })).toHaveValue('12x12');
+  await size.selectOption('5x7');
+  await expect(page.locator('#estimate-detail')).toContainText('Canvas $4.13: a 9 x 11 in piece');
+  const total = async () => +(await page.locator('#estimate-main').textContent()).slice(1);
+  const withCanvas = await total();
+  await page.click('#build');
+  await expect(page.locator('#summary')).toContainText('with canvas, before tax');
+
+  await page.getByRole('button', { name: 'Change price' }).click();
+  await page.getByLabel('Canvas price per yard ($)').fill('');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.locator('#estimate-detail')).not.toContainText('Canvas');
+  expect(await total()).toBeCloseTo(withCanvas - 4.13, 1);
+  await expect(page.locator('#stale')).toBeHidden(); // a price is not a mismatch
+
+  await page.reload();
+  await ready(page);
+  await expect(page.locator('#canvas-price')).toHaveValue('');
+  await size.selectOption('3x3');
+  await page.reload();
+  await ready(page);
+  await expect(size).toHaveValue('3x3');
+  await page.getByRole('radio', { name: 'Cross stitch' }).check();
+  await expect(size).toHaveValue('4x4');
+  await expect(page.locator('#estimate-detail')).not.toContainText('Canvas');
   expect(problems).toEqual([]);
 });
