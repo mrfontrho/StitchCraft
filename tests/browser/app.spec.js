@@ -71,11 +71,10 @@ test('every control updates the preview and its own label', async ({ page }) => 
   await changes(() => setSlider(page, 'smoothing', 3));
   await changes(() => page.getByRole('radio', { name: 'Square' }).check());
   await changes(() => page.getByRole('radio', { name: 'Tall' }).check());
-  for (const style of ['picasso', 'warhol', 'vangogh', 'monet', 'mondrian', 'hokusai']) {
-    await changes(() => page.selectOption('#style', style));
-  }
+  await changes(() => setSlider(page, 'hue', 270));
+  await changes(() => setSlider(page, 'tint', 100));
   for (const [id, words] of Object.entries({
-    zoom: '2.00x', panX: 'Far left', panY: 'Bottom', count: '22 count', colors: 'Up to 6', smoothing: 'Strong',
+    zoom: '2.00x', panX: 'Far left', panY: 'Bottom', count: '22 count', colors: 'Up to 6', hue: 'Blue', tint: '100%', smoothing: 'Strong',
   })) {
     await expect(page.locator(`#${id}-value`)).toHaveText(words);
     await expect(page.locator(`#${id}`)).toHaveAttribute('aria-valuetext', words);
@@ -168,7 +167,7 @@ test('remembers settings, price and photo; the sample button forgets the photo',
   await choose(page, await makePicture(page, 800, 800));
   await expect(grid(page)).toHaveText('70 x 70');
   await setSlider(page, 'count', 1);
-  await page.selectOption('#style', 'monet');
+  await setSlider(page, 'hue', 180);
   await page.selectOption('#size', '8x10');
   await page.getByRole('radio', { name: 'Tall' }).check();
   await setPrice(page, '1.50');
@@ -179,7 +178,7 @@ test('remembers settings, price and photo; the sample button forgets the photo',
   await expect(grid(page)).toHaveText('40 x 80');
   expect(await look()).toBe(before);
   await expect(page.locator('#price')).toHaveValue('1.50');
-  await expect(page.locator('#style')).toHaveValue('monet');
+  await expect(page.locator('#hue')).toHaveValue('180');
   expect(await page.evaluate(() => Object.keys(localStorage).every((k) => k.startsWith('gridcraft-')))).toBe(true);
 
   await page.click('#use-sample');
@@ -187,7 +186,7 @@ test('remembers settings, price and photo; the sample button forgets the photo',
   await page.reload();
   await ready(page);
   await expect(page.locator('#use-sample')).toBeHidden();
-  await expect(page.locator('#style')).toHaveValue('monet');
+  await expect(page.locator('#hue')).toHaveValue('180');
 });
 
 test('works when storage is blocked or holds nonsense', async ({ browser, baseURL }) => {
@@ -204,7 +203,7 @@ test('works when storage is blocked or holds nonsense', async ({ browser, baseUR
 
   const other = await browser.newPage({ baseURL });
   await other.addInitScript(() => {
-    localStorage.setItem('gridcraft-settings', '{"size":"big","count":13,"colors":900,"shape":"blob","style":"toString"}');
+    localStorage.setItem('gridcraft-settings', '{"size":"big","count":13,"colors":900,"shape":"blob","hue":"red","tint":1e9}');
   });
   expect(await openApp(other)).toEqual([]);
   await expect(grid(other)).toHaveText('70 x 93');
@@ -325,5 +324,43 @@ test('16 x 20 in on the finest fabric: pages are drawn only near the screen, and
   const { bytes } = await savePdf(page);
   expect(bytes.length).toBeLessThan(12e6);
   expect((await getDocument({ data: new Uint8Array(bytes), verbosity: 0 }).promise).numPages).toBe(84);
+  expect(problems).toEqual([]);
+});
+
+test('color wheel: drag toward a color, press the center, or go back to true colors', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const problems = await openApp(page);
+  const look = () => page.locator('#preview').evaluate((c) => c.toDataURL());
+  const original = await look();
+  const wheel = page.locator('#wheel');
+  await wheel.scrollIntoViewIfNeeded();
+  const box = await wheel.boundingBox();
+  const at = (x, y) => [box.x + box.width * (0.5 + x / 2), box.y + box.height * (0.5 + y / 2)];
+
+  // straight down is yellow; dragging past the rim stays at full strength
+  await page.mouse.move(...at(0, 0));
+  await page.mouse.down();
+  await page.mouse.move(...at(0, 0.5));
+  await expect(page.locator('#tint-value')).toHaveText('50%');
+  await expect(page.locator('#hue-value')).toHaveText('Yellow');
+  await expect.poll(look).not.toBe(original);
+  await page.mouse.move(...at(-1.1, 0));
+  await page.mouse.up();
+  await expect(page.locator('#tint-value')).toHaveText('100%');
+  await expect(page.locator('#hue-value')).toHaveText('Teal');
+  await page.mouse.move(...at(0.5, 0));
+  await expect(page.locator('#hue-value')).toHaveText('Teal');
+
+  await page.mouse.click(...at(0.02, 0.02));
+  await expect(page.locator('#tint-value')).toHaveText('True colors');
+  await expect.poll(look).toBe(original);
+
+  // by keyboard: picking a color turns it on, and the button turns it off
+  await page.locator('#hue').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#tint-value')).toHaveText('50%');
+  await page.getByRole('button', { name: 'Back to true colors' }).press('Enter');
+  await expect.poll(look).toBe(original);
+  await expect(page.locator('#tint')).toBeFocused();
   expect(problems).toEqual([]);
 });

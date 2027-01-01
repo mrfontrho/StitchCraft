@@ -70,8 +70,16 @@
       </section>
 
       <section aria-label="Pattern settings">
-        <label for="style">Style</label>
-        <select id="style"></select>
+        <div class="palette" role="group" aria-labelledby="palette-title">
+          <h2 id="palette-title">Color palette</h2>
+          <div id="wheel" class="wheel" aria-hidden="true"><i></i></div>
+          <div>
+            <div class="slider"><label for="hue">Color</label><output id="hue-value" for="hue"></output><input type="range" id="hue" min="0" max="355" step="5" value="60"></div>
+            <div class="slider"><label for="tint">Strength</label><output id="tint-value" for="tint"></output><input type="range" id="tint" min="0" max="100" step="5" value="0"></div>
+            <button id="true-colors" class="plain" type="button" hidden>Back to true colors</button>
+          </div>
+          <p class="note">Drag from the center toward a color to move every thread that way.</p>
+        </div>
         <label for="size">Frame size</label>
         <select id="size" aria-describedby="size-help"></select>
         <p id="size-help" class="note">Your design fits inside this size, either way up.</p>

@@ -4,7 +4,7 @@ import { convert, SYMBOLS } from '../../site/js/convert.js';
 import { AIDA, SIZES, estimate, parsePrice, stitchesPerSkein } from '../../site/js/estimate.js';
 import { dollars } from '../../site/js/format.js';
 import { splitSections } from '../../site/js/layout.js';
-import { STYLE_LABELS } from '../../site/js/styles.js';
+import { fromHex, shiftToward, toLab } from '../../site/js/color.js';
 import { THREADS } from '../../site/js/threads.js';
 import { defaults, testPhoto } from './pictures.js';
 
@@ -82,13 +82,13 @@ test('thread table and symbols are well formed', () => {
   assert.equal(new Set(SYMBOLS).size, 40);
 });
 
-test('every style works at both ends of every setting, and repeats exactly', () => {
-  for (const style of Object.keys(STYLE_LABELS)) {
+test('palette changes work at both ends of every setting, and repeats exactly', () => {
+  for (const [hue, tint] of [[0, 0], [60, 50], [355, 100]]) {
     for (const shape of ['full', 'square', 'tall']) {
       for (const [count, size, colors, smoothing, zoom] of [[6, [4, 4], 4, 0, 1], [22, [7, 7], 40, 3, 4]]) {
-        const settings = { ...defaults, style, shape, count, size, colors, smoothing, zoom };
+        const settings = { ...defaults, hue, tint, shape, count, size, colors, smoothing, zoom };
         const first = convert(photo, settings);
-        assert.ok(first.grid.every((t) => t >= 0 && t < 206), `${style} ${shape}`);
+        assert.ok(first.grid.every((t) => t >= 0 && t < 206), `${hue} ${tint} ${shape}`);
         assert.ok(first.palette.length <= colors);
         assert.deepEqual(convert(photo, settings), first);
       }
@@ -98,19 +98,44 @@ test('every style works at both ends of every setting, and repeats exactly', () 
 
 test('very small and very long pictures work', () => {
   for (const [w, h] of [[1, 1], [900, 3], [3, 900]]) {
-    for (const style of Object.keys(STYLE_LABELS)) {
-      const p = convert(testPhoto(w, h), { ...defaults, style, zoom: 4, panX: 100, panY: 100 });
+    for (const [hue, tint] of [[0, 0], [60, 50], [355, 100]]) {
+      const p = convert(testPhoto(w, h), { ...defaults, hue, tint, zoom: 4, panX: 100, panY: 100 });
       assert.ok(Math.min(p.width, p.height) >= 8);
     }
   }
 });
 
-test('the largest size: 16 x 20 in at 22 count, in every style', () => {
-  for (const style of Object.keys(STYLE_LABELS)) {
-    const p = convert(testPhoto(720, 900), { ...defaults, style, size: [16, 20], count: 22, colors: 40 });
+test('the largest size: 16 x 20 in at 22 count', () => {
+  for (const [hue, tint] of [[0, 0], [60, 50], [355, 100]]) {
+    const p = convert(testPhoto(720, 900), { ...defaults, hue, tint, size: [16, 20], count: 22, colors: 40 });
     assert.deepEqual([p.width, p.height], [352, 440]);
     assert.ok(p.palette.length <= 40);
   }
   const wide = convert(testPhoto(900, 720), { ...defaults, size: [16, 20], count: 6 });
   assert.deepEqual([wide.width, wide.height], [120, 96]);
+});
+
+test('the palette moves toward the chosen color, more with strength, while light and dark stay put', () => {
+  const average = (settings) => {
+    const p = convert(photo, { ...defaults, colors: 40, ...settings });
+    const sum = [0, 0, 0];
+    for (const t of p.palette) toLab(fromHex(t.color)).forEach((v, k) => (sum[k] += (v * t.stitches) / p.grid.length));
+    return sum;
+  };
+  const [light] = average({});
+  for (const hue of [0, 90, 180, 270]) {
+    const along = ([, a, b]) => a * Math.cos((hue * Math.PI) / 180) + b * Math.sin((hue * Math.PI) / 180);
+    const steps = [0, 50, 100].map((tint) => average({ hue, tint }));
+    assert.ok(along(steps[1]) > along(steps[0]) + 5 && along(steps[2]) > along(steps[1]) + 3, `hue ${hue}`);
+    // the shift keeps lightness exactly; matching to real threads moves it a little
+    for (const [l] of steps) assert.ok(Math.abs(l - light) < 10, `lightness ${l} vs ${light}`);
+  }
+});
+
+test('the color shift itself keeps lightness, and leaves black and white alone', () => {
+  for (let hue = 0; hue < 360; hue += 45) {
+    const shift = shiftToward(hue, 100);
+    for (const l of [0, 20, 50, 80, 100]) assert.equal(shift([l, 10, -10])[0], l);
+    for (const l of [0, 100]) assert.ok(Math.hypot(...shift([l, 0, 0]).slice(1)) < 1e-9);
+  }
 });

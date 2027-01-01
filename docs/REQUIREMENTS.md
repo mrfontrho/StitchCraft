@@ -74,7 +74,7 @@ The layout must work from 360 px wide upward with no sideways page scrolling.
 | Zoom | Slider | 1 to 4, step 0.05 | 1 |
 | Left to right | Slider | 0 to 100 | 50 |
 | Top to bottom | Slider | 0 to 100 | 50 |
-| Style | Menu | Seven options (section 7) | Photo |
+| Color palette | Color wheel with Color and Strength sliders (section 7) | Any color, 0 to 100% | True colors (0%) |
 | Frame size | Menu | 4x4, 4x6, 5x7, 6x6, 8x8, 8x10, 9x12, 11x14, 12x12, 12x16, 16x16, 16x20 in | 5x7 |
 | Aida count | Slider | 6, 8, 11, 14, 16, 18, 20, 22 | 14 |
 | Thread colors | Slider | 4 to 40 | 20 |
@@ -115,8 +115,8 @@ Port these from `convert` in the reference and keep the constants.
 
 1. **Grid.** `L = floor(inches * count)`, where `inches` is the longest side that lets the picture fit inside the frame size. The longer side is `L`. The shorter side is `round(L * aspect)`, with a minimum of 8.
 2. **Sampling.** Each stitch is the average color of the photo area it covers.
-3. **Style.** If a style other than Photo is chosen, it redraws the averaged cells (section 7).
-4. **Color space.** Convert to CIELAB (D65). For the Photo style only, multiply a* by 1.45 and b* by 1.2, which offsets the dullness of averaged colors.
+3. **Color space.** Convert to CIELAB (D65). Multiply a* by 1.45 and b* by 1.2, which offsets the dullness of averaged colors.
+4. **Palette.** If a palette color is chosen, move every cell toward it (section 7).
 5. **Thread matching.** Match each cell to the nearest of the 206 threads in the reference table by squared Lab distance.
 6. **Color reduction.** While more colors remain than the slider allows, remove the one with the lowest cost and merge it into its next nearest color. Cost is `weight^0.8 * squared distance`. Then match every cell again to the surviving threads.
 7. **Smoothing.** Two passes. A stitch with fewer matching neighbors than the limit takes the most common neighboring color within the tolerance.
@@ -159,22 +159,14 @@ The same picture and settings must always give the same pattern. Random effects 
 
 `cost = total skeins * price per skein`
 
-## 7. Styles
+## 7. Color palette
 
-Port all seven from `STYLE` in the reference.
+A color wheel replaces the reference's style menu.
 
-| Menu label | Effect |
-|---|---|
-| Photo (true to the original) | No change. Default |
-| Inspired by Picasso: cubist planes | Straight-edged planes that shift, tint and shade the photo |
-| Inspired by Warhol: pop art panels | Four panels of the photo in flat, bright palettes |
-| Inspired by Van Gogh: swirling strokes | Stroke texture that follows swirling lines |
-| Inspired by Monet: soft dabs of light | Soft, offset dabs with violet shadows and warm light |
-| Inspired by Mondrian: color blocks | Black lines and flat blocks fitted to the photo |
-| Inspired by Hokusai: woodblock print | Flat blue and cream tones with dark outlines |
-
-- **STY-1** Styles apply general techniques to the user's own photo. Do not bundle, trace or recreate any specific artwork.
-- **STY-2** Styles work with every shape, size, count and color setting.
+- **PAL-1** Dragging or pressing the wheel moves every color toward the color at that point, more strongly farther from the center. The center keeps the picture's true colors.
+- **PAL-2** Two sliders, Color and Strength, do the same job for keyboards and fine changes. "Back to true colors" turns the change off.
+- **PAL-3** The change happens in Lab before threads are matched, so the pattern still uses only real threads. Black and white hardly move.
+- **PAL-4** It works with every shape, size, count and color setting.
 
 ## 8. Printable PDF
 
@@ -182,7 +174,7 @@ US Letter, portrait, 0.5 in side margins. Port `draw`, `split`, `Paper` and `toP
 
 ### Page 1: cover
 
-Title, finished size, fabric to cut (pattern size plus 4 in each way, rounded up), colors, strands, total stitches, style if not Photo, skeins, yards and cost if a price is set. Below that, the stitched preview with red section lines and numbers.
+Title, finished size, fabric to cut (pattern size plus 4 in each way, rounded up), colors, strands, total stitches, palette change if any, skeins, yards and cost if a price is set. Below that, the stitched preview with red section lines and numbers.
 
 ### Page 2: full chart for screens
 
@@ -267,7 +259,7 @@ site/
   css/app.css
   js/app.js                 controls, state, page wiring
   js/convert.js             grid, color matching, smoothing
-  js/styles.js              the seven styles
+  js/wheel.js               color wheel
   js/threads.js             thread table
   js/estimate.js            strands, skeins, yards, cost
   js/layout.js              sections and page drawing
@@ -306,7 +298,7 @@ Keep conversion, estimate and layout code free of page access, so tests can run 
 5. Color limits: never more colors than the slider, for 4, 20 and 40.
 6. Same input twice gives the same pattern.
 7. Thread table: 206 unique entries, valid colors. Symbols: 40, all unique.
-8. Every style at the smallest and largest settings, with no errors.
+8. Palette changes at the smallest and largest settings, with no errors.
 9. PDF opens in a standard reader, has the right page count, and its text can be extracted.
 10. In a browser: import landscape, rotated and broken files; change every control; build; save; reload; go offline and repeat.
 11. No requests to any other site.

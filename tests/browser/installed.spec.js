@@ -23,7 +23,7 @@ test('after one visit everything works with the server gone', async ({ page }) =
   await choose(page, await makePicture(page, 900, 450));
   await expect(page.locator('#fact-grid')).toHaveText('98 x 49');
   await setSlider(page, 'colors', 8);
-  await page.selectOption('#style', 'vangogh');
+  await setSlider(page, 'hue', 300);
   await page.click('#build');
   await expect(page.locator('#pages canvas').first()).toBeVisible();
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('#save')]);

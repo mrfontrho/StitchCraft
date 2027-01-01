@@ -1,4 +1,5 @@
 // Controls, state and page wiring.
+import { hueName } from './color.js';
 import { createConverter } from './converter.js';
 import { AIDA, DEFAULT_SIZE, estimate, parsePrice, SIZES, TYPICAL_PRICE } from './estimate.js';
 import { dollars, finishedSize, inches, number, plural } from './format.js';
@@ -8,12 +9,12 @@ import { openPicture } from './picture.js';
 import { savePdf } from './save.js';
 import { setUpShare } from './share.js';
 import { deletePicture, loadPicture, readText, savePicture, writeText } from './store.js';
-import { STYLE_LABELS } from './styles.js';
 import { drawStitches, screenSurface } from './surfaces.js';
+import { setUpWheel } from './wheel.js';
 import { setUpWindow } from './window.js';
 
 const $ = (id) => document.getElementById(id);
-const SLIDERS = ['zoom', 'panX', 'panY', 'count', 'colors', 'smoothing'];
+const SLIDERS = ['zoom', 'panX', 'panY', 'hue', 'tint', 'count', 'colors', 'smoothing'];
 const PHOTO_NOTE = 'Your photo stays on this device.';
 const CANNOT_OPEN =
   "This browser can't open that file. Choose a JPEG or PNG, or take a screenshot of the photo and choose that.";
@@ -21,13 +22,11 @@ const CANNOT_OPEN =
 // ---- settings ----
 
 const shapes = [...document.querySelectorAll('[name=shape]')];
-$('style').replaceChildren(...Object.entries(STYLE_LABELS).map(([value, label]) => new Option(label, value)));
 $('size').replaceChildren(...SIZES.map(([a, b]) => new Option(`${a} x ${b} in`, `${a}x${b}`)));
 $('size').value = DEFAULT_SIZE;
 
 const readSettings = () => ({
   shape: shapes.find((r) => r.checked).value,
-  style: $('style').value,
   size: $('size').value.split('x').map(Number),
   ...Object.fromEntries(SLIDERS.map((id) => [id, +$(id).value])),
   count: AIDA[$('count').value],
@@ -49,7 +48,6 @@ const restoreSettings = () => {
   if (shape) shape.checked = true;
   const size = String(saved.size).replace(',', 'x');
   if (SIZES.some((s) => s.join('x') === size)) $('size').value = size;
-  if (Object.hasOwn(STYLE_LABELS, saved.style)) $('style').value = saved.style;
 };
 
 const along = (v, start, end, word) => (v === 0 ? start : v === 100 ? end : v === 50 ? 'Centered' : `${v}% ${word}`);
@@ -57,10 +55,19 @@ const IN_WORDS = {
   zoom: (s) => (s.zoom === 1 ? 'None' : `${s.zoom.toFixed(2)}x`),
   panX: (s) => along(s.panX, 'Far left', 'Far right', 'across'),
   panY: (s) => along(s.panY, 'Top', 'Bottom', 'down'),
+  hue: (s) => hueName(s.hue).replace(/^./, (c) => c.toUpperCase()),
+  tint: (s) => (s.tint ? `${s.tint}%` : 'True colors'),
   count: (s) => `${s.count} count`,
   colors: (s) => `Up to ${s.colors}`,
   smoothing: (s) => ['Off', 'Light', 'Medium', 'Strong'][s.smoothing],
 };
+
+const setPalette = (hue, tint) => {
+  $('hue').value = hue;
+  $('tint').value = tint;
+  settingsChanged();
+};
+const moveMarker = setUpWheel($('wheel'), setPalette);
 
 const labelSliders = (settings) => {
   for (const id of SLIDERS) {
@@ -70,6 +77,8 @@ const labelSliders = (settings) => {
     input.setAttribute('aria-valuetext', words);
     input.style.setProperty('--fill', `${((input.value - input.min) / (input.max - input.min)) * 100}%`);
   }
+  moveMarker(settings.hue, settings.tint);
+  $('true-colors').hidden = !settings.tint;
 };
 
 // ---- live preview ----
@@ -268,7 +277,7 @@ const build = async () => {
   $('build').disabled = true;
   await converter.settled();
   const { pattern, settings, key } = current;
-  const look = settings.style === 'photo' ? '' : STYLE_LABELS[settings.style];
+  const look = settings.tint ? `Colors moved toward ${hueName(settings.hue)}, ${settings.tint}%` : '';
   built = { key, pattern: { ...pattern, look, name: current.isSample ? 'Sample' : 'Photo' } };
   // phones refuse very large canvases, so big patterns get smaller stitches here
   const { width, height } = pattern;
@@ -311,8 +320,16 @@ const save = async () => {
 // ---- start ----
 
 $('controls').onsubmit = (e) => e.preventDefault();
+// choosing a color shows it at once, even if no strength was set yet
+$('hue').addEventListener('input', () => {
+  if ($('tint').value === '0') $('tint').value = 50;
+});
 for (const id of SLIDERS) $(id).addEventListener('input', settingsChanged);
-for (const control of [$('style'), $('size'), ...shapes]) control.addEventListener('change', settingsChanged);
+$('true-colors').onclick = () => {
+  setPalette($('hue').value, 0);
+  $('tint').focus(); // the button hides itself
+};
+for (const control of [$('size'), ...shapes]) control.addEventListener('change', settingsChanged);
 $('price').addEventListener('input', priceChanged);
 $('choose').onclick = () => $('file').click();
 $('file').onchange = ({ target }) => {

@@ -21,5 +21,5 @@ export const testPhoto = (width = 675, height = 900) => {
 };
 
 export const defaults = {
-  shape: 'full', zoom: 1, panX: 50, panY: 50, style: 'photo', size: [7, 7], count: 14, colors: 20, smoothing: 1,
+  shape: 'full', zoom: 1, panX: 50, panY: 50, hue: 60, tint: 0, size: [7, 7], count: 14, colors: 20, smoothing: 1,
 };

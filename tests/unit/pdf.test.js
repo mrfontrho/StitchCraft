@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { convert } from '../../site/js/convert.js';
 import { PAGE, pagesOf } from '../../site/js/layout.js';
-import { STYLE_LABELS } from '../../site/js/styles.js';
 import { textWidth, writePdf } from '../../site/js/surfaces.js';
 import { defaults, testPhoto } from './pictures.js';
 
@@ -15,7 +14,7 @@ const jpeg = {
 };
 const built = (settings = {}, photo = testPhoto()) => {
   const s = { ...defaults, ...settings };
-  return { ...convert(photo, s), name: 'Photo', look: s.style === 'photo' ? '' : STYLE_LABELS[s.style] };
+  return { ...convert(photo, s), name: 'Photo', look: s.tint ? 'Colors moved toward sky blue, 100%' : '' };
 };
 const drawPages = (pattern, make, options) => pagesOf(pattern, options).map((page) => page.draw(make(page)));
 const open = async (pattern, options = {}) => {
@@ -30,14 +29,14 @@ const open = async (pattern, options = {}) => {
 };
 
 test('the PDF opens, has one page per section plus three, and its text can be read', async () => {
-  const pattern = built({ style: 'hokusai' });
+  const pattern = built({ hue: 240, tint: 100 });
   const pages = await open(pattern, { price: 0.99 });
   assert.equal(pages.length, 7);
   const text = pages.map((p) => p.join('\n'));
   assert.match(text[0], /Photo cross stitch/);
   assert.match(text[0], /Finished size 5.29 x 7 in \(74 x 98 stitches\) on 14 count aida/);
   assert.match(text[0], /at least 10 x 11 in/);
-  assert.match(text[0], /Inspired by Hokusai/);
+  assert.match(text[0], /Colors moved toward sky blue, 100%/);
   assert.match(text[0], /at \$0\.99 each, before tax/);
   assert.match(text[2], /approximate\. Match threads by DMC number/);
   for (const t of pattern.palette) assert.ok(pages[2].includes(`DMC ${t.id}`) && pages[2].includes(t.name));
@@ -77,8 +76,7 @@ test('nothing runs into the page margins', () => {
   const photos = [testPhoto(), testPhoto(900, 620), testPhoto(900, 900)];
   for (const photo of photos) {
     for (const [count, size] of [[6, [7, 7]], [11, [7, 7]], [14, [7, 7]], [22, [7, 7]], [14, [16, 20]], [22, [16, 20]]]) {
-      const pattern = built({ count, size, colors: 40, style: 'picasso' }, photo);
-      pattern.look = Object.values(STYLE_LABELS).sort((a, b) => b.length - a.length)[0];
+      const pattern = built({ count, size, colors: 40, hue: 240, tint: 100 }, photo);
       for (const { calls } of drawPages(pattern, recorder, { price: 999.99 })) {
         for (const t of calls.text) {
           assert.ok(t.left >= PAGE.margin - 0.5 && t.right <= calls.width - PAGE.margin + 0.5, `"${t.text}" ${t.left} to ${t.right}`);

@@ -1,8 +1,7 @@
 // Photo -> averaged cells -> nearest threads -> reduced palette -> smoothed grid.
 // No page access here, so this runs in a worker and in tests.
-import { distance2, fromHex, mix, toLab } from './color.js';
+import { distance2, fromHex, shiftToward, toLab } from './color.js';
 import { stitchesPerSkein } from './estimate.js';
-import { STYLES } from './styles.js';
 import { THREADS } from './threads.js';
 
 export const SYMBOLS = 'X+ATVH/LZNKE=PRUWY#DFGJM*C%S4O&3@7B69Q?$';
@@ -60,20 +59,6 @@ const averageCells = (photo, [fx, fy, fw, fh], W, H) => {
     }
   }
   return cells;
-};
-
-/** Reads averaged cells at any position, blending between cells and holding at the edges. */
-const sampler = (cells, W, H) => (x, y) => {
-  x = Math.max(0, Math.min(W - 1, x));
-  y = Math.max(0, Math.min(H - 1, y));
-  const i = Math.floor(x);
-  const j = Math.floor(y);
-  const u = x - i;
-  const v = y - j;
-  if (!u && !v) return cells[j * W + i];
-  const i2 = Math.min(W - 1, i + 1);
-  const j2 = Math.min(H - 1, j + 1);
-  return mix(mix(cells[j * W + i], cells[j * W + i2], u), mix(cells[j2 * W + i], cells[j2 * W + i2], u), v);
 };
 
 const nearest = (lab, options) => {
@@ -172,22 +157,21 @@ const smoothGrid = (grid, W, H, level) => {
 
 /**
  * @param photo {width, height, data} with RGBA bytes
- * @param settings {shape, zoom, panX, panY, style, size ([short, long] in inches), count (stitches per inch), colors, smoothing (0-3)}
+ * @param settings {shape, zoom, panX, panY, hue (0-359), tint (0-100), size ([short, long] in inches), count (stitches per inch), colors, smoothing (0-3)}
  * @returns {width, height, count, grid, palette, lone}; grid holds indexes into THREADS, row by row
  */
 export const convert = (photo, settings) => {
   const frame = cropFrame(photo, settings);
-  const { size, count, colors, smoothing, style } = settings;
+  const { size, count, colors, smoothing, hue, tint } = settings;
   const [W, H] = gridSize(frame[2] * photo.width, frame[3] * photo.height, size, count);
   const cells = averageCells(photo, frame, W, H);
-  const paint = STYLES[style]?.(sampler(cells, W, H), W, H);
-  const labs = cells.map((cell, i) => {
-    if (paint) return toLab(paint(i % W, Math.floor(i / W)));
+  const shift = tint ? shiftToward(hue, tint) : (lab) => lab;
+  const labs = cells.map((cell) => {
     // averaging dulls a photo, so lift its color a little
     const lab = toLab(cell);
     lab[1] *= 1.45;
     lab[2] *= 1.2;
-    return lab;
+    return shift(lab);
   });
 
   const threads = reducePalette(labs, colors);

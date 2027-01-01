@@ -1,4 +1,4 @@
-// Color math shared by matching, styles and page drawing. Colors are [r, g, b] from 0 to 255.
+// Color math shared by thread matching and the color wheel. Colors are [r, g, b] from 0 to 255.
 const linear = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 const curve = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
 
@@ -17,10 +17,23 @@ export const toLab = ([r, g, b]) => {
 export const distance2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
 
 export const fromHex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-export const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
-export const clamp = (v) => Math.max(0, Math.min(255, v));
-export const luma = (p) => p[0] * 0.3 + p[1] * 0.59 + p[2] * 0.11;
-export const saturate = (p, k) => {
-  const l = luma(p);
-  return p.map((v) => clamp(l + (v - l) * k));
+
+// one name for each 30 degrees of Lab hue
+const HUES = ['rose', 'coral', 'orange', 'yellow', 'lime', 'green', 'teal', 'aqua', 'sky blue', 'blue', 'violet', 'pink'];
+export const hueName = (hue) => HUES[Math.round(hue / 30) % 12];
+
+/**
+ * Returns a function that moves a Lab color toward one hue, by 0 to 100 percent. The picture's own
+ * colors fade as the new one grows. Black and white hardly move, so the picture keeps its depth.
+ */
+export const shiftToward = (hue, strength) => {
+  const s = strength / 100;
+  const angle = (hue * Math.PI) / 180;
+  const a = Math.cos(angle) * 42 * s;
+  const b = Math.sin(angle) * 42 * s;
+  return ([l, ca, cb]) => {
+    const middle = 1 - Math.min(1, Math.abs(l - 50) / 50) ** 3;
+    const keep = 1 - 0.6 * s;
+    return [l, ca * keep + a * middle, cb * keep + b * middle];
+  };
 };
