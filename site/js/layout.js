@@ -80,7 +80,7 @@ const drawKey = (pattern, s, { blackAndWhite }) => {
     s.text(t.symbol, x + 12, y + 17, 14, { bold: true, align: 'center', color: blackAndWhite ? '#000000' : ink(t) });
     s.text(`DMC ${t.id}`, x + 32, y + 10, 10.5, { bold: true });
     s.text(t.name, x + 32, y + 22, 9);
-    s.text(`${number(t.stitches)} st`, x + 256, y + 10, 9.5, { align: 'right' });
+    s.text(plural(t.stitches, 'stitch', 'stitches'), x + 256, y + 10, 9.5, { align: 'right' });
     s.text(plural(t.skeins, 'skein'), x + 256, y + 22, 9, { align: 'right' });
   });
   footer(s, 'Keep this page beside you while you stitch');
@@ -197,7 +197,7 @@ const drawFullChart = (pattern, s, { blackAndWhite }) => {
   const right = left + W * z;
   const bottom = top + H * z;
   s.text('Full chart for screens', M, M + 20 * scale, 24 * scale, { bold: true });
-  s.text('Zoom in to read the symbols, and use the thread key on page 2.', M, M + 38 * scale, 10.5 * scale);
+  s.text('Zoom in to read the symbols, and use the thread key on page 3.', M, M + 38 * scale, 10.5 * scale);
   s.text('To stitch from paper, print the section pages instead of this one.', M, M + 53 * scale, 10.5 * scale);
 
   const byThread = new Map(pattern.palette.map((t) => [t.thread, t]));
@@ -236,7 +236,7 @@ const drawFullChart = (pattern, s, { blackAndWhite }) => {
 };
 
 /**
- * All pages: cover, thread key, one page per section, then the full chart. Each has a label, a size
+ * All pages: cover, full chart, thread key, then one page per section. Each has a label, a size
  * and a function that draws it, so a big pattern never needs every page in memory at once.
  */
 export const pagesOf = (pattern, options) => {
@@ -248,6 +248,7 @@ export const pagesOf = (pattern, options) => {
   const full = fullChartSize(pattern);
   return [
     { label: 'Cover page', width, height, draw: (s) => drawCover(pattern, s, options) },
+    { label: 'Full chart page', width: full.width, height: full.height, draw: (s) => drawFullChart(pattern, s, options) },
     { label: 'Thread key page', width, height, draw: (s) => drawKey(pattern, s, options) },
     ...rows.flatMap((_, j) =>
       cols.map((_, i) => ({
@@ -257,6 +258,5 @@ export const pagesOf = (pattern, options) => {
         draw: (s) => drawSection(pattern, s, options, { cols, rows, i, j, size }),
       })),
     ),
-    { label: 'Full chart page', width: full.width, height: full.height, draw: (s) => drawFullChart(pattern, s, options) },
   ];
 };

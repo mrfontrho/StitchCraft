@@ -145,7 +145,7 @@ test('saves a readable PDF with no photo location in it or in storage', async ({
 
   const pdf = await getDocument({ data: new Uint8Array(bytes), verbosity: 0 }).promise;
   expect(pdf.numPages).toBe(7);
-  const { items } = await (await pdf.getPage(3)).getTextContent();
+  const { items } = await (await pdf.getPage(4)).getTextContent();
   expect(items.map((i) => i.str).join(' ')).toContain('Gray squares are NOT part of this section');
   expect(bytes.includes(LOCATION) || bytes.includes('Exif')).toBe(false);
 

@@ -184,11 +184,17 @@ US Letter, portrait, 0.5 in side margins. Port `draw`, `split`, `Paper` and `toP
 
 Title, finished size, fabric to cut (pattern size plus 4 in each way, rounded up), colors, strands, total stitches, style if not Photo, skeins, yards and cost if a price is set. Below that, the stitched preview with red section lines and numbers.
 
-### Page 2: thread key
+### Page 2: full chart for screens
+
+- **FUL-1** One page shows the whole pattern with every symbol, the grid, heavy lines and numbers every 10 stitches on all sides, and the center lines.
+- **FUL-2** It is vector, and the page grows with the pattern so symbols stay sharp and readable when zoomed in on a tablet or computer.
+- **FUL-3** It follows the chosen chart style, and says to print the section pages instead.
+
+### Page 3: thread key
 
 For each thread: symbol on its color, number, name, stitch count and skeins. Up to 40 threads in two columns of 20. State the stitches-per-skein assumption.
 
-### Pages 3 onward: one section per page
+### Pages 4 onward: one section per page
 
 - **PDF-1** Sections are at most 40 stitches wide and 50 tall, and break on multiples of 10 where possible.
 - **PDF-2** Each section also shows 3 rows or columns from every neighboring section.
@@ -200,12 +206,6 @@ For each thread: symbol on its color, number, name, stitch count and skeins. Up 
 - **PDF-8** Blue lines mark the center of the whole design.
 - **PDF-9** All section pages use the same square size. Symbols stay readable when printed.
 - **PDF-10** Text and grid are vector, not a picture.
-
-### Last page: full chart for screens
-
-- **FUL-1** One page shows the whole pattern with every symbol, the grid, heavy lines and numbers every 10 stitches on all sides, and the center lines.
-- **FUL-2** It is vector, and the page grows with the pattern so symbols stay sharp and readable when zoomed in on a tablet or computer.
-- **FUL-3** It follows the chosen chart style, and says to print the section pages instead.
 
 Expected section splits:
 

@@ -297,7 +297,7 @@ const save = async () => {
       onPage: (n) => ($('save-progress').textContent = `Page ${n} of ${pages.length}`),
     });
     $('save-note').textContent = {
-      saved: 'Saved. Print at 100% or Fit to page on Letter paper. The last page is the full chart, for zooming in on a screen.',
+      saved: 'Saved. Print at 100% or Fit to page on Letter paper. Page 2 is the full chart, for zooming in on a screen.',
       ready: 'Your PDF is ready. Press Save printable PDF once more to share it.',
       cancelled: '',
     }[result];

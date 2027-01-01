@@ -39,12 +39,13 @@ test('the PDF opens, has one page per section plus three, and its text can be re
   assert.match(text[0], /at least 10 x 11 in/);
   assert.match(text[0], /Inspired by Hokusai/);
   assert.match(text[0], /at \$0\.99 each, before tax/);
-  assert.match(text[1], /approximate\. Match threads by DMC number/);
-  for (const t of pattern.palette) assert.ok(pages[1].includes(`DMC ${t.id}`) && pages[1].includes(t.name));
-  assert.match(text[4], /Section 3 of 4/);
-  assert.match(text[4], /Stitch columns 1 to 40, rows 51 to 98/);
-  assert.match(text[4], /Gray squares are NOT part of this section\. Use them only to line up with the next page\./);
-  assert.match(text[4], /Gray on the right: section 4, above: section 1/);
+  assert.match(text[2], /approximate\. Match threads by DMC number/);
+  for (const t of pattern.palette) assert.ok(pages[2].includes(`DMC ${t.id}`) && pages[2].includes(t.name));
+  assert.ok(pages[2].includes(`${pattern.palette[0].stitches.toLocaleString('en-US')} stitches`));
+  assert.match(text[5], /Section 3 of 4/);
+  assert.match(text[5], /Stitch columns 1 to 40, rows 51 to 98/);
+  assert.match(text[5], /Gray squares are NOT part of this section\. Use them only to line up with the next page\./);
+  assert.match(text[5], /Gray on the right: section 4, above: section 1/);
 });
 
 test('page counts from smallest to largest', async () => {
@@ -52,7 +53,7 @@ test('page counts from smallest to largest', async () => {
   assert.equal((await open(built({ count: 22, size: [16, 20] }, testPhoto(720, 900)))).length, 84);
   const small = await open(built({ count: 6, size: [3, 3] }));
   assert.equal(small.length, 4);
-  assert.doesNotMatch(small[2].join(), /Gray/);
+  assert.doesNotMatch(small[3].join(), /Gray/);
 });
 
 /** Records what is drawn, to check positions and colors. */
@@ -92,7 +93,7 @@ test('gray overlap: 3 stitches from each neighbor, never in color, outlined in r
   for (const blackAndWhite of [false, true]) {
     const pattern = built();
     const colors = new Set(pattern.palette.map((t) => t.color));
-    const pages = drawPages(pattern, recorder, { blackAndWhite }).slice(2, -1);
+    const pages = drawPages(pattern, recorder, { blackAndWhite }).slice(3);
     const sizes = new Set();
     pages.forEach(({ calls }) => {
       const gray = calls.rect.filter((r) => r.color === '#dddddd' && r.y >= 143);
@@ -128,7 +129,7 @@ test('cover badges stay on the picture', () => {
 test('the full chart holds every stitch, numbered to the last ten, on one page that suits the pattern', async () => {
   for (const [count, size] of [[6, [4, 4]], [14, [5, 7]], [22, [16, 20]]]) {
     const pattern = built({ count, size });
-    const page = pagesOf(pattern, {}).at(-1);
+    const page = pagesOf(pattern, {})[1];
     const { calls } = page.draw(recorder(page));
     assert.equal(calls.symbols, pattern.grid.length);
     const area = calls.rect.reduce((sum, r) => sum + r.w * r.h, 0);
@@ -139,7 +140,7 @@ test('the full chart holds every stitch, numbered to the last ten, on one page t
   }
   const pattern = built({ count: 6 });
   const pages = await open(pattern, { blackAndWhite: true });
-  const rows = pages.at(-1).join('').replace(/\s/g, '');
+  const rows = pages[1].join('').replace(/\s/g, '');
   const top = pattern.palette[0];
   assert.match(rows, /Fullchartforscreens/);
   assert.ok(rows.split(top.symbol).length - 1 >= top.stitches);
