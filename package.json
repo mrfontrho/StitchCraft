@@ -1,0 +1,17 @@
+{
+  "name": "gridcraft",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "stamp": "node tools/stamp.mjs",
+    "test": "npm run test:unit && npm run test:browser",
+    "test:unit": "node --test tests/unit/*.test.js",
+    "test:browser": "playwright test --trace off"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "1.63.0",
+    "pdfjs-dist": "6.5.438"
+  }
+}

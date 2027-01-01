@@ -1,0 +1,249 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { choose, LOCATION, makePicture, openApp, ready, setSlider, withExif } from './helpers.js';
+
+const grid = (page) => page.locator('#fact-grid');
+const savePdf = async (page) => {
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#save')]);
+  return { name: download.suggestedFilename(), bytes: await readFile(await download.path()) };
+};
+
+test('opens with the sample, which uses at least 20 colors', async ({ page }) => {
+  const problems = await openApp(page);
+  await expect(grid(page)).toHaveText('74 x 98');
+  await expect(page.locator('#use-sample')).toBeHidden();
+  await setSlider(page, 'colors', 40);
+  await expect.poll(async () => +(await page.locator('#fact-colors').textContent())).toBeGreaterThan(20);
+  expect(problems).toEqual([]);
+});
+
+test('opens landscape, rotated and transparent pictures, and explains broken ones', async ({ page }) => {
+  const problems = await openApp(page);
+  await setSlider(page, 'zoom', 2);
+  await setSlider(page, 'panX', 10);
+  await setSlider(page, 'colors', 12);
+  const landscape = await makePicture(page, 1200, 800);
+  await choose(page, landscape);
+  await expect(grid(page)).toHaveText('98 x 65');
+  await expect(page.locator('#zoom')).toHaveValue('1');
+  await expect(page.locator('#panX')).toHaveValue('50');
+  await expect(page.locator('#colors')).toHaveValue('12');
+
+  // a file the browser can't read changes nothing but the message
+  await setSlider(page, 'zoom', 1.5);
+  await choose(page, Buffer.from('not a picture'), 'photo.heic', 'image/heic');
+  await expect(page.locator('#photo-note')).toContainText("can't open that file");
+  await expect(page.locator('#zoom')).toHaveValue('1.5');
+  await expect(grid(page)).toHaveText('98 x 65');
+
+  await choose(page, withExif(landscape));
+  await expect(grid(page)).toHaveText('65 x 98');
+
+  // see-through becomes white
+  await choose(page, await makePicture(page, 300, 300, 'image/png'), 'clear.png', 'image/png');
+  await expect(grid(page)).toHaveText('98 x 98');
+  await expect(page.locator('#fact-colors')).toHaveText('1');
+  await expect(page.locator('#threads i')).toHaveCSS('background-color', 'rgb(252, 251, 248)');
+
+  await page.click('#use-sample');
+  await expect(grid(page)).toHaveText('74 x 98');
+  expect(problems).toEqual([]);
+});
+
+test('every control updates the preview and its own label', async ({ page }) => {
+  const problems = await openApp(page);
+  const look = () => page.locator('#preview').evaluate((c) => c.toDataURL());
+  const changes = async (action) => {
+    const before = await look();
+    await action();
+    await expect.poll(look).not.toBe(before);
+  };
+  await page.click('summary');
+  await changes(() => setSlider(page, 'zoom', 2));
+  await changes(() => setSlider(page, 'panX', 0));
+  await changes(() => setSlider(page, 'panY', 100));
+  await changes(() => setSlider(page, 'size', 5.25));
+  await changes(() => setSlider(page, 'count', 7));
+  await changes(() => setSlider(page, 'colors', 6));
+  await changes(() => setSlider(page, 'smoothing', 3));
+  await changes(() => page.getByRole('radio', { name: 'Square' }).check());
+  await changes(() => page.getByRole('radio', { name: 'Tall' }).check());
+  for (const style of ['picasso', 'warhol', 'vangogh', 'monet', 'mondrian', 'hokusai']) {
+    await changes(() => page.selectOption('#style', style));
+  }
+  for (const [id, words] of Object.entries({
+    zoom: '2.00x', panX: 'Far left', panY: 'Bottom', size: '5.25 in', count: '22 count', colors: 'Up to 6', smoothing: 'Strong',
+  })) {
+    await expect(page.locator(`#${id}-value`)).toHaveText(words);
+    await expect(page.locator(`#${id}`)).toHaveAttribute('aria-valuetext', words);
+  }
+  // the last of many quick changes wins
+  await page.locator('#size').evaluate((el) => {
+    for (let v = 3; v <= 6; v += 0.25) {
+      el.value = v;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  });
+  await expect(page.locator('#fact-size')).toHaveText('3 x 6 in');
+  expect(problems).toEqual([]);
+});
+
+test('estimate and built pages follow the price; other changes mark the pages out of date', async ({ page }) => {
+  const problems = await openApp(page);
+  await expect(page.locator('#estimate-main')).toHaveText('20 skeins');
+  await expect(page.locator('#estimate-detail')).toContainText('Add a price');
+  await page.click('#build');
+  await expect(page.locator('#pages canvas')).toHaveCount(6);
+  const cover = () => page.locator('#pages canvas').first().evaluate((c) => c.toDataURL());
+  const before = await cover();
+  await page.fill('#price', '$0,99');
+  await expect(page.locator('#estimate-main')).toHaveText('$19.80');
+  await expect(page.locator('#summary')).toContainText('$19.80');
+  expect(await cover()).not.toBe(before);
+  await expect(page.locator('#stale')).toBeHidden();
+
+  await setSlider(page, 'colors', 10);
+  await expect(page.locator('#stale')).toBeVisible();
+  await expect(page.locator('#summary')).toContainText('20 colors');
+  await setSlider(page, 'colors', 20);
+  await expect(page.locator('#stale')).toBeHidden();
+
+  // building straight after a change uses the change
+  await setSlider(page, 'colors', 9);
+  await page.click('#build');
+  await expect(page.locator('#summary')).toContainText('9 colors');
+  await expect(page.locator('#stale')).toBeHidden();
+  expect(problems).toEqual([]);
+});
+
+test('saves a readable PDF with no photo location in it or in storage', async ({ page }) => {
+  const problems = await openApp(page);
+  await choose(page, withExif(await makePicture(page, 1200, 900)));
+  await expect(grid(page)).toHaveText('74 x 98');
+  await page.fill('#price', '0.99');
+  await page.click('#build');
+  await expect(page.locator('#pages canvas')).toHaveCount(6);
+  await page.selectOption('#chart-style', 'bw');
+  const { name, bytes } = await savePdf(page);
+  const colors = await page.locator('#fact-colors').textContent();
+  expect(name).toBe(`cross-stitch-74x98-${colors}-colors.pdf`);
+  await expect(page.locator('#save-note')).toHaveText('Saved. Print at 100% or Fit to page on Letter paper.');
+
+  const pdf = await getDocument({ data: new Uint8Array(bytes), verbosity: 0 }).promise;
+  expect(pdf.numPages).toBe(6);
+  const { items } = await (await pdf.getPage(3)).getTextContent();
+  expect(items.map((i) => i.str).join(' ')).toContain('Gray squares are NOT part of this section');
+  expect(bytes.includes(LOCATION) || bytes.includes('Exif')).toBe(false);
+
+  const saved = await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const open = indexedDB.open('gridcraft-pictures');
+        open.onsuccess = () => {
+          const get = open.result.transaction('pictures').objectStore('pictures').get('current');
+          get.onsuccess = () => resolve([Object.keys(get.result).sort(), get.result.width, get.result.height, get.result.data.length]);
+        };
+      }),
+  );
+  expect(saved).toEqual([['data', 'height', 'width'], 675, 900, 675 * 900 * 4]);
+  expect(problems).toEqual([]);
+});
+
+test('remembers settings, price and photo; the sample button forgets the photo', async ({ page }) => {
+  await openApp(page);
+  await choose(page, await makePicture(page, 800, 800));
+  await expect(grid(page)).toHaveText('98 x 98');
+  await setSlider(page, 'count', 1);
+  await page.selectOption('#style', 'monet');
+  await page.getByRole('radio', { name: 'Tall' }).check();
+  await page.fill('#price', '1.50');
+  await expect(grid(page)).toHaveText('28 x 56');
+  const look = () => page.locator('#preview').evaluate((c) => c.toDataURL());
+  const before = await look();
+  await page.reload();
+  await expect(grid(page)).toHaveText('28 x 56');
+  expect(await look()).toBe(before);
+  await expect(page.locator('#price')).toHaveValue('1.50');
+  await expect(page.locator('#style')).toHaveValue('monet');
+  expect(await page.evaluate(() => Object.keys(localStorage).every((k) => k.startsWith('gridcraft-')))).toBe(true);
+
+  await page.click('#use-sample');
+  await expect(page.locator('#use-sample')).toBeHidden();
+  await page.reload();
+  await ready(page);
+  await expect(page.locator('#use-sample')).toBeHidden();
+  await expect(page.locator('#style')).toHaveValue('monet');
+});
+
+test('works when storage is blocked or holds nonsense', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ baseURL });
+  await page.addInitScript(() => {
+    for (const name of ['localStorage', 'indexedDB']) {
+      Object.defineProperty(window, name, { get: () => { throw new DOMException('blocked', 'SecurityError'); } });
+    }
+  });
+  expect(await openApp(page)).toEqual([]);
+  await choose(page, await makePicture(page, 600, 600));
+  await expect(grid(page)).toHaveText('98 x 98');
+  await page.close();
+
+  const other = await browser.newPage({ baseURL });
+  await other.addInitScript(() => {
+    localStorage.setItem('gridcraft-settings', '{"size":"big","count":13,"colors":900,"shape":"blob","style":"toString"}');
+  });
+  expect(await openApp(other)).toEqual([]);
+  await expect(grid(other)).toHaveText('74 x 98');
+  await expect(other.locator('#colors')).toHaveValue('40');
+  await other.close();
+});
+
+test('converts on the page when workers are not available', async ({ page }) => {
+  await page.addInitScript(() => { window.Worker = class { constructor() { throw new Error('none'); } }; });
+  expect(await openApp(page)).toEqual([]);
+  await expect(grid(page)).toHaveText('74 x 98');
+  await setSlider(page, 'count', 0);
+  await expect(grid(page)).toHaveText('32 x 42');
+});
+
+for (const [name, size] of [['phone', { width: 360, height: 740 }], ['tablet', { width: 820, height: 1180 }], ['desktop', { width: 1280, height: 800 }]]) {
+  test(`${name}: accessible, no sideways scrolling, big enough targets`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await openApp(page);
+    await page.click('summary');
+    await page.click('#build');
+    await expect(page.locator('#pattern')).toBeVisible();
+    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+    expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target)}`)).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    const small = await page.locator('button:visible, select:visible, summary, .slider input, #price, .choices label').evaluateAll((all) =>
+      all.filter((el) => el.getBoundingClientRect().height < 44).map((el) => el.id || el.textContent),
+    );
+    expect(small).toEqual([]);
+  });
+}
+
+test('on a phone the preview stays in view while the controls scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openApp(page);
+  await page.locator('#smoothing').scrollIntoViewIfNeeded();
+  await page.mouse.wheel(0, 500);
+  await expect(page.locator('#preview')).toBeInViewport({ ratio: 0.95 });
+  expect((await page.locator('#stage').boundingBox()).height).toBeGreaterThan(300);
+});
+
+test('works by keyboard alone', async ({ page }) => {
+  await openApp(page);
+  await page.locator('#colors').focus();
+  await page.keyboard.press('Home');
+  await expect(page.locator('#colors-value')).toHaveText('Up to 4');
+  await page.locator('[name=shape]').first().focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(grid(page)).toHaveText('98 x 98');
+  await page.locator('#build').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#pattern-title')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#save')).toBeFocused();
+});

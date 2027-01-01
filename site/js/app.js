@@ -1,0 +1,300 @@
+// Controls, state and page wiring.
+import { createConverter } from './converter.js';
+import { AIDA, estimate, parsePrice } from './estimate.js';
+import { dollars, finishedSize, inches, number, plural } from './format.js';
+import { setUpInstall, setUpOffline } from './install.js';
+import { drawCover, drawPages } from './layout.js';
+import { openPicture } from './picture.js';
+import { savePdf } from './save.js';
+import { deletePicture, loadPicture, readText, savePicture, writeText } from './store.js';
+import { STYLE_LABELS } from './styles.js';
+import { drawStitches, pdfSurface, screenSurface } from './surfaces.js';
+
+const $ = (id) => document.getElementById(id);
+const SLIDERS = ['zoom', 'panX', 'panY', 'size', 'count', 'colors', 'smoothing'];
+const PHOTO_NOTE = 'Your photo stays on this device.';
+const CANNOT_OPEN =
+  "This browser can't open that file. Choose a JPEG or PNG, or take a screenshot of the photo and choose that.";
+
+// ---- settings ----
+
+const shapes = [...document.querySelectorAll('[name=shape]')];
+$('style').replaceChildren(...Object.entries(STYLE_LABELS).map(([value, label]) => new Option(label, value)));
+
+const readSettings = () => ({
+  shape: shapes.find((r) => r.checked).value,
+  style: $('style').value,
+  ...Object.fromEntries(SLIDERS.map((id) => [id, +$(id).value])),
+  count: AIDA[$('count').value],
+});
+
+const restoreSettings = () => {
+  let saved;
+  try {
+    saved = JSON.parse(readText('settings')) ?? {};
+  } catch {
+    return;
+  }
+  for (const id of SLIDERS) {
+    const value = id === 'count' ? AIDA.indexOf(saved.count) : saved[id];
+    // range inputs keep numbers inside their own limits
+    if (Number.isFinite(value) && !(id === 'count' && value < 0)) $(id).value = value;
+  }
+  const shape = shapes.find((r) => r.value === saved.shape);
+  if (shape) shape.checked = true;
+  if (Object.hasOwn(STYLE_LABELS, saved.style)) $('style').value = saved.style;
+};
+
+const along = (v, start, end, word) => (v === 0 ? start : v === 100 ? end : v === 50 ? 'Centered' : `${v}% ${word}`);
+const IN_WORDS = {
+  zoom: (s) => (s.zoom === 1 ? 'None' : `${s.zoom.toFixed(2)}x`),
+  panX: (s) => along(s.panX, 'Far left', 'Far right', 'across'),
+  panY: (s) => along(s.panY, 'Top', 'Bottom', 'down'),
+  size: (s) => `${s.size} in`,
+  count: (s) => `${s.count} count`,
+  colors: (s) => `Up to ${s.colors}`,
+  smoothing: (s) => ['Off', 'Light', 'Medium', 'Strong'][s.smoothing],
+};
+
+const labelSliders = (settings) => {
+  for (const id of SLIDERS) {
+    const input = $(id);
+    const words = IN_WORDS[id](settings);
+    $(`${id}-value`).textContent = words;
+    input.setAttribute('aria-valuetext', words);
+    input.style.setProperty('--fill', `${((input.value - input.min) / (input.max - input.min)) * 100}%`);
+  }
+};
+
+// ---- live preview ----
+
+let photoId = 0; // goes up with every new picture
+let isSample = true;
+let current = null; // {pattern, settings, key, isSample}: the last finished conversion
+let built = null;
+let price = 0;
+
+const keyOf = (settings) => JSON.stringify(settings) + photoId;
+const pixelRatio = () => Math.min(3, devicePixelRatio || 1);
+
+const drawPreview = () => {
+  if (!current) return;
+  const { pattern } = current;
+  const fabric = $('fabric');
+  fabric.hidden = false;
+  const room = $('stage').getBoundingClientRect();
+  const edge = room.width < 760 ? 10 : 20;
+  const border = 2.5; // empty cloth around the design, in stitches
+  const cell = Math.min((room.width - edge * 2) / (pattern.width + border * 2), (room.height - edge * 2) / (pattern.height + border * 2));
+  const canvas = $('preview');
+  drawStitches(pattern, canvas, Math.max(4, Math.min(20, Math.round(cell * pixelRatio()))));
+  canvas.style.width = `${pattern.width * cell}px`;
+  canvas.style.height = `${pattern.height * cell}px`;
+  fabric.style.setProperty('--cell', `${cell}px`);
+  fabric.style.setProperty('--margin', `${cell * border}px`);
+};
+
+const showEstimate = () => {
+  if (!current) return;
+  const { skeins, yards } = estimate(current.pattern);
+  const bought = plural(skeins, 'skein');
+  const used = `about ${plural(yards, 'yard')} used`;
+  $('estimate-main').textContent = price ? dollars(skeins * price) : bought;
+  $('estimate-detail').textContent = price
+    ? `${bought}, ${used}. Estimate before tax.`
+    : `Estimate, ${used}. Add a price to see the cost.`;
+};
+
+let announceTimer = 0;
+const announce = () => {
+  clearTimeout(announceTimer);
+  announceTimer = setTimeout(() => {
+    const p = current.pattern;
+    $('announce').textContent = `${finishedSize(p)}, ${p.width} by ${p.height} stitches, ${plural(p.palette.length, 'color')}. ${$('estimate-main').textContent}.`;
+  }, 900);
+};
+
+const showPattern = (pattern, request) => {
+  current = { pattern, ...request };
+  drawPreview();
+  $('threads').replaceChildren(
+    ...pattern.palette.map((t) => {
+      const strand = document.createElement('i');
+      strand.style.backgroundColor = t.color;
+      strand.style.flex = Math.sqrt(t.stitches);
+      return strand;
+    }),
+  );
+  $('fact-size').textContent = finishedSize(pattern);
+  $('fact-count').textContent = `${pattern.count} count`;
+  $('fact-grid').textContent = `${pattern.width} x ${pattern.height}`;
+  $('fact-total').textContent = number(pattern.grid.length);
+  $('fact-colors').textContent = pattern.palette.length;
+  $('fact-lone').textContent = number(pattern.lone);
+  $('build').disabled = false;
+  showEstimate();
+  announce();
+};
+
+const converter = createConverter(showPattern);
+
+const settingsChanged = () => {
+  const settings = readSettings();
+  const key = keyOf(settings);
+  labelSliders(settings);
+  writeText('settings', JSON.stringify(settings));
+  $('stale').hidden = !built || built.key === key;
+  if (photoId) converter.request({ settings, key, isSample });
+};
+
+// ---- picture ----
+
+const setPicture = (picture, sample) => {
+  photoId++;
+  isSample = sample;
+  $('use-sample').hidden = sample;
+  converter.setPhoto(picture);
+  settingsChanged();
+};
+const resetPosition = () => {
+  $('zoom').value = 1;
+  $('panX').value = 50;
+  $('panY').value = 50;
+};
+
+let opening = 0; // only the last picture asked for is used
+const choosePicture = async (file) => {
+  const turn = ++opening;
+  $('photo-note').textContent = 'Opening your photo';
+  let picture;
+  try {
+    picture = await openPicture(file);
+  } catch {
+    if (turn === opening) $('photo-note').textContent = CANNOT_OPEN;
+    return;
+  }
+  if (turn !== opening) return;
+  resetPosition();
+  setPicture(picture, false);
+  savePicture(picture);
+  $('photo-note').textContent = PHOTO_NOTE;
+};
+
+const showSample = async (reset) => {
+  const turn = ++opening;
+  try {
+    const picture = await openPicture(new URL('../sample/sample.png', import.meta.url).href);
+    if (turn !== opening) return;
+    if (reset) {
+      resetPosition();
+      deletePicture();
+    }
+    setPicture(picture, true);
+    $('photo-note').textContent = PHOTO_NOTE;
+  } catch {
+    if (turn === opening) $('photo-note').textContent = 'The sample did not load. Choose a photo, or reload the page.';
+  }
+};
+
+// ---- built pattern ----
+
+const art = document.createElement('canvas'); // the stitched picture on the cover
+const pageOptions = () => ({ image: art, price, blackAndWhite: $('chart-style').value === 'bw' });
+
+const showSummary = () => {
+  const p = built.pattern;
+  const { skeins } = estimate(p);
+  const pages = $('pages').childElementCount;
+  $('summary').textContent =
+    `${finishedSize(p)} on ${p.count} count, ${plural(p.palette.length, 'color')}, ${plural(pages - 2, 'section')}, ${pages} printed pages. ` +
+    `${plural(skeins, 'skein')}${price ? `, about ${dollars(skeins * price)} before tax` : ''}.`;
+};
+
+const showPages = () => {
+  const names = ['Cover page', 'Thread key page'];
+  $('pages').replaceChildren(
+    ...drawPages(built.pattern, screenSurface, pageOptions()).map(({ canvas }, i) => {
+      const page = document.createElement('div');
+      page.className = 'page';
+      page.tabIndex = 0;
+      page.setAttribute('role', 'group');
+      page.setAttribute('aria-label', names[i] ?? `Section ${i - 1} chart page`);
+      page.append(canvas);
+      return page;
+    }),
+  );
+  showSummary();
+};
+
+const priceChanged = () => {
+  price = parsePrice($('price').value);
+  writeText('price', $('price').value);
+  showEstimate();
+  if (!built) return;
+  const cover = drawCover(built.pattern, screenSurface(), pageOptions());
+  $('pages').firstElementChild.replaceChildren(cover.canvas);
+  showSummary();
+};
+
+const build = async () => {
+  $('build').disabled = true;
+  await converter.settled();
+  const { pattern, settings, key } = current;
+  const look = settings.style === 'photo' ? '' : STYLE_LABELS[settings.style];
+  built = { key, pattern: { ...pattern, look, name: current.isSample ? 'Sample' : 'Photo' } };
+  drawStitches(built.pattern, art, 12);
+  $('stale').hidden = key === keyOf(readSettings());
+  $('save-note').textContent = '';
+  $('pattern').hidden = false;
+  showPages();
+  $('build').disabled = false;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  $('pattern-title').focus({ preventScroll: true });
+  window.scrollTo({ top: $('pattern').getBoundingClientRect().top + scrollY, behavior: still ? 'auto' : 'smooth' });
+};
+
+const save = async () => {
+  $('save').disabled = true;
+  $('save-note').textContent = 'Making the PDF';
+  try {
+    const p = built.pattern;
+    const pages = drawPages(p, pdfSurface, pageOptions());
+    const saved = await savePdf(pages, art, `cross-stitch-${p.width}x${p.height}-${p.palette.length}-colors.pdf`);
+    $('save-note').textContent = saved ? 'Saved. Print at 100% or Fit to page on Letter paper.' : '';
+  } catch {
+    $('save-note').textContent = 'The PDF was not saved. Press the button to try again.';
+  }
+  $('save').disabled = false;
+};
+
+// ---- start ----
+
+$('controls').onsubmit = (e) => e.preventDefault();
+for (const id of SLIDERS) $(id).addEventListener('input', settingsChanged);
+for (const control of [$('style'), ...shapes]) control.addEventListener('change', settingsChanged);
+$('price').addEventListener('input', priceChanged);
+$('choose').onclick = () => $('file').click();
+$('file').onchange = ({ target }) => {
+  const [file] = target.files;
+  target.value = '';
+  if (file) choosePicture(file);
+};
+$('use-sample').onclick = () => showSample(true);
+$('build').onclick = build;
+$('chart-style').onchange = showPages;
+$('save').onclick = save;
+new ResizeObserver(drawPreview).observe($('stage'));
+
+restoreSettings();
+labelSliders(readSettings());
+$('price').value = readText('price') ?? '';
+price = parsePrice($('price').value);
+setUpInstall($('install'), $('install-hint'));
+setUpOffline($('update'), $('update-now'));
+
+const firstTurn = opening;
+const saved = await loadPicture();
+if (opening === firstTurn) {
+  if (saved) setPicture(saved, false);
+  else showSample(false);
+}
