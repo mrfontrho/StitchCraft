@@ -1,6 +1,6 @@
 // Controls, state and page wiring.
 import { createConverter } from './converter.js';
-import { AIDA, estimate, parsePrice } from './estimate.js';
+import { AIDA, estimate, parsePrice, TYPICAL_PRICE } from './estimate.js';
 import { dollars, finishedSize, inches, number, plural } from './format.js';
 import { setUpInstall, setUpOffline } from './install.js';
 import { drawCover, drawPages } from './layout.js';
@@ -10,6 +10,7 @@ import { setUpShare } from './share.js';
 import { deletePicture, loadPicture, readText, savePicture, writeText } from './store.js';
 import { STYLE_LABELS } from './styles.js';
 import { drawStitches, pdfSurface, screenSurface } from './surfaces.js';
+import { setUpWindow } from './window.js';
 
 const $ = (id) => document.getElementById(id);
 const SLIDERS = ['zoom', 'panX', 'panY', 'size', 'count', 'colors', 'smoothing'];
@@ -102,7 +103,7 @@ const showEstimate = () => {
   const used = `about ${plural(yards, 'yard')} used`;
   $('estimate-main').textContent = price ? dollars(skeins * price) : bought;
   $('estimate-detail').textContent = price
-    ? `${bought}, ${used}. Estimate before tax.`
+    ? `${bought} at ${dollars(price)} each, ${used}. Estimate before tax.`
     : `Estimate, ${used}. Add a price to see the cost.`;
 };
 
@@ -288,9 +289,11 @@ new ResizeObserver(drawPreview).observe($('stage'));
 
 restoreSettings();
 labelSliders(readSettings());
-$('price').value = readText('price') ?? '';
+// an emptied field is remembered as no price; only a first visit gets the typical one
+$('price').value = readText('price') ?? TYPICAL_PRICE;
 price = parsePrice($('price').value);
 setUpShare($);
+setUpWindow($('settings-window'), { open: [$('settings'), $('change-price')], close: $('settings-close') });
 setUpInstall($('install'), $('install-hint'));
 setUpOffline($('update'), $('update-now'));
 

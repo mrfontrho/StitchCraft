@@ -79,7 +79,7 @@ The layout must work from 360 px wide upward with no sideways page scrolling.
 | Aida count | Slider | 6, 8, 11, 14, 16, 18, 20, 22 | 14 |
 | Thread colors | Slider | 4 to 40 | 20 |
 | Smoothing | Slider | Off, Light, Medium, Strong | Light |
-| Price per skein ($) | Number field | Above 0, below 1000 | Empty |
+| Price per skein ($), in the Settings window | Number field | Above 0, below 1000 | 0.90, a typical US price |
 
 - **CTL-1** Zoom and the two position sliders sit in a collapsible "Zoom and position" area.
 - **CTL-2** Every slider shows its current value in plain words, such as "14 count" or "Light".

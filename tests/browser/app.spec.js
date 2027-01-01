@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import jsQR from 'jsqr';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { choose, LOCATION, makePicture, openApp, ready, setSlider, withExif } from './helpers.js';
+import { choose, LOCATION, makePicture, openApp, ready, setPrice, setSlider, withExif } from './helpers.js';
 
 const grid = (page) => page.locator('#fact-grid');
 const savePdf = async (page) => {
@@ -93,13 +93,19 @@ test('every control updates the preview and its own label', async ({ page }) => 
 
 test('estimate and built pages follow the price; other changes mark the pages out of date', async ({ page }) => {
   const problems = await openApp(page);
+  await expect(page.locator('#estimate-main')).toHaveText('$18.00');
+  await expect(page.locator('#estimate-detail')).toContainText('20 skeins at $0.90 each');
+  await setPrice(page, '');
   await expect(page.locator('#estimate-main')).toHaveText('20 skeins');
   await expect(page.locator('#estimate-detail')).toContainText('Add a price');
+  await page.reload();
+  await ready(page);
+  await expect(page.locator('#estimate-main')).toHaveText('20 skeins');
   await page.click('#build');
   await expect(page.locator('#pages canvas')).toHaveCount(6);
   const cover = () => page.locator('#pages canvas').first().evaluate((c) => c.toDataURL());
   const before = await cover();
-  await page.fill('#price', '$0,99');
+  await setPrice(page, '$0,99');
   await expect(page.locator('#estimate-main')).toHaveText('$19.80');
   await expect(page.locator('#summary')).toContainText('$19.80');
   expect(await cover()).not.toBe(before);
@@ -123,7 +129,7 @@ test('saves a readable PDF with no photo location in it or in storage', async ({
   const problems = await openApp(page);
   await choose(page, withExif(await makePicture(page, 1200, 900)));
   await expect(grid(page)).toHaveText('74 x 98');
-  await page.fill('#price', '0.99');
+  await setPrice(page, '0.99');
   await page.click('#build');
   await expect(page.locator('#pages canvas')).toHaveCount(6);
   await page.selectOption('#chart-style', 'bw');
@@ -159,7 +165,7 @@ test('remembers settings, price and photo; the sample button forgets the photo',
   await setSlider(page, 'count', 1);
   await page.selectOption('#style', 'monet');
   await page.getByRole('radio', { name: 'Tall' }).check();
-  await page.fill('#price', '1.50');
+  await setPrice(page, '1.50');
   await expect(grid(page)).toHaveText('28 x 56');
   const look = () => page.locator('#preview').evaluate((c) => c.toDataURL());
   const before = await look();
@@ -218,7 +224,7 @@ for (const [name, size] of [['phone', { width: 360, height: 740 }], ['tablet', {
     const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
     expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target)}`)).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-    const small = await page.locator('button:visible, select:visible, summary, .slider input, #price, .choices label').evaluateAll((all) =>
+    const small = await page.locator('button:visible, select:visible, summary, .slider input, .choices label').evaluateAll((all) =>
       all.filter((el) => el.getBoundingClientRect().height < 44).map((el) => el.id || el.textContent),
     );
     expect(small).toEqual([]);
@@ -279,3 +285,20 @@ for (const width of [360, 1280]) {
     expect(problems).toEqual([]);
   });
 }
+
+test('settings window: opens from the header or the estimate, and is accessible', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await openApp(page);
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+  await page.getByRole('button', { name: 'Change price' }).click();
+  await expect(page.getByLabel('Price per skein ($)')).toHaveValue('0.90');
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  expect(violations.map((v) => v.id)).toEqual([]);
+  expect((await page.locator('#price').boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(settings).toBeHidden();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(settings).toBeVisible();
+  await page.mouse.click(5, 5);
+  await expect(settings).toBeHidden();
+});

@@ -55,3 +55,9 @@ export const setSlider = (page, id, value) =>
     el.value = v;
     el.dispatchEvent(new Event('input', { bubbles: true }));
   }, value);
+
+export const setPrice = async (page, text) => {
+  await page.click('#settings');
+  await page.fill('#price', text);
+  await page.click('#settings-close');
+};

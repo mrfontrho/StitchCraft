@@ -1,5 +1,6 @@
 // The Share window: a QR code, a text message and a copy button, all for the app's own address.
 import { qrCode } from './qr.js';
+import { setUpWindow } from './window.js';
 
 const BORDER = 4; // blank squares a scanner needs around the code
 
@@ -16,7 +17,6 @@ const drawCode = (canvas, text) => {
 
 export const setUpShare = ($) => {
   const link = new URL('./', location.href).href;
-  const dialog = $('share-window');
   $('share-link').textContent = link;
   // this form of address fills in the message on both iPhone and Android
   $('share-text').href = `sms:?&body=${encodeURIComponent(`Turn a photo into a cross stitch pattern: ${link}`)}`;
@@ -26,13 +26,11 @@ export const setUpShare = ($) => {
     $('share-scan').hidden = true;
   }
 
-  $('share').onclick = () => {
-    $('share-note').textContent = '';
-    dialog.showModal();
-  };
-  $('share-close').onclick = () => dialog.close();
-  // a press on the dimmed page behind the window lands on the dialog itself
-  dialog.onclick = (e) => e.target === dialog && dialog.close();
+  setUpWindow($('share-window'), {
+    open: [$('share')],
+    close: $('share-close'),
+    onOpen: () => ($('share-note').textContent = ''),
+  });
   $('share-copy').onclick = async () => {
     try {
       await navigator.clipboard.writeText(link);

@@ -25,7 +25,8 @@
     </div>
     <div class="needle"></div>
     <div class="install">
-      <button id="share" class="quiet" type="button" aria-haspopup="dialog">Share</button>
+      <button id="settings" class="quiet with-icon" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5M14 7h7M3 17h9M18 17h3"/><circle cx="11" cy="7" r="2.8"/><circle cx="15" cy="17" r="2.8"/></svg><span>Settings</span></button>
+      <button id="share" class="quiet with-icon" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="5.5" r="2.6"/><circle cx="18" cy="18.5" r="2.6"/><path d="M8.4 10.8 15.6 6.8M8.4 13.2l7.2 4"/></svg><span>Share</span></button>
       <button id="install" class="quiet" type="button" hidden>Install app</button>
       <p id="install-hint" hidden>To install: tap Share, then Add to Home Screen.</p>
     </div>
@@ -90,11 +91,8 @@
       </section>
 
       <section class="cost" aria-label="Thread and cost estimate">
-        <div>
-          <label for="price">Price per skein ($)</label>
-          <input id="price" inputmode="decimal" placeholder="0.00">
-        </div>
         <p id="estimate"><strong id="estimate-main"></strong><span id="estimate-detail"></span></p>
+        <button id="change-price" class="plain" type="button" aria-haspopup="dialog">Change price</button>
       </section>
 
       <button id="build" type="button" disabled>Build pattern from this mix</button>
@@ -134,8 +132,20 @@
   </div>
 </footer>
 
-<dialog id="share-window" class="share" aria-labelledby="share-title">
-  <div class="share-body">
+<dialog id="settings-window" class="window" aria-labelledby="settings-title">
+  <div class="window-body">
+    <h2 id="settings-title">Settings</h2>
+    <div class="field">
+      <label for="price">Price per skein ($)</label>
+      <input id="price" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-describedby="price-help">
+      <p id="price-help" class="note">Starts at $0.90, a typical US price for one skein of DMC cotton floss. Stores vary, so enter what you pay. Leave it empty to hide the cost.</p>
+    </div>
+    <button id="settings-close" type="button">Done</button>
+  </div>
+</dialog>
+
+<dialog id="share-window" class="window share" aria-labelledby="share-title">
+  <div class="window-body">
     <h2 id="share-title">Share Gridcraft</h2>
     <div id="share-scan">
       <canvas id="share-code" role="img" aria-label="QR code that opens this app"></canvas>
