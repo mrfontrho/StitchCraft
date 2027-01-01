@@ -22,7 +22,7 @@ test('QR codes of every length read back correctly', () => {
 });
 
 test('a smudged QR code still reads', () => {
-  const url = 'https://example.github.io/Gridcraft/';
+  const url = 'https://example.github.io/StitchCraft/';
   const code = qrCode(url);
   for (let y = 11; y < 15; y++) for (let x = 12; x < 16; x++) code[y][x] = true;
   assert.equal(scan(code), url);

@@ -7,7 +7,7 @@ Turn a photo into a printable cross stitch pattern. Choose the size, Aida count,
 - Share the app with a QR code or a text message.
 - Installs to a phone, tablet or computer and works offline after the first visit.
 
-Once published, it lives at `https://<owner>.github.io/<repo>/`.
+Use it at <https://mrfontrho.github.io/StitchCraft/>.
 
 ## Install it on a phone or tablet
 
@@ -23,7 +23,7 @@ npm install
 npm start
 ```
 
-Then open <http://localhost:4173/Gridcraft/>. The app is the plain files in `site/`. There is no build step.
+Then open <http://localhost:4173/StitchCraft/>. The app is the plain files in `site/`. There is no build step.
 
 ## Run the tests
 

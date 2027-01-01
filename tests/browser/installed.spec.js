@@ -7,7 +7,7 @@ const startSite = async (change) => {
   const server = createSite(change);
   await new Promise((resolve) => server.listen(0, resolve));
   const stop = () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); });
-  return { url: `http://localhost:${server.address().port}/Gridcraft/`, stop };
+  return { url: `http://localhost:${server.address().port}/StitchCraft/`, stop };
 };
 
 test('after one visit everything works with the server gone', async ({ page }) => {

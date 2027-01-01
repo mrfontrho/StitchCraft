@@ -1,4 +1,4 @@
-// Serves site/ under /Gridcraft/, the same kind of subpath GitHub Pages uses.
+// Serves site/ under /StitchCraft/, the same kind of subpath GitHub Pages uses.
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, normalize } from 'node:path';
@@ -14,8 +14,8 @@ const TYPES = {
 export const createSite = (change = (_, body) => body) =>
   createServer(async (req, res) => {
     const { pathname } = new URL(req.url, 'http://localhost');
-    if (!pathname.startsWith('/Gridcraft/')) return res.writeHead(404).end('Not found');
-    const path = normalize(decodeURIComponent(pathname.slice('/Gridcraft/'.length)) || 'index.html');
+    if (!pathname.startsWith('/StitchCraft/')) return res.writeHead(404).end('Not found');
+    const path = normalize(decodeURIComponent(pathname.slice('/StitchCraft/'.length)) || 'index.html');
     try {
       if (path.startsWith('..')) throw new Error('outside the site');
       const body = change(path, await readFile(new URL(path, site)));
@@ -27,5 +27,5 @@ export const createSite = (change = (_, body) => body) =>
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = process.env.PORT || 4173;
-  createSite().listen(port, () => console.log(`http://localhost:${port}/Gridcraft/`));
+  createSite().listen(port, () => console.log(`http://localhost:${port}/StitchCraft/`));
 }
